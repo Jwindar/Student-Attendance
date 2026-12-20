@@ -31,7 +31,7 @@ function entry(bulk:boolean){
  (bulk?'<label>Paste tab-separated rows from a spreadsheet<textarea required name="text" rows="7" placeholder="ID number    Surname    Given names    M.I."></textarea></label><p>One person per row. Omit the header. The middle initial is optional.</p>':field('number','ID number')+field('surname','Surname')+field('given','Given names')+field('middle','Middle initial','','text','')),'Review',async d=>{
  const text=bulk?d.text:[d.number,d.surname,d.given,d.middle].join('\t')
  const result=await api(path()+'/preview',{text,year:d.year||s.group,group:s.group})
- form('Review roster',table(['ID','Surname','Given names','Initial'],text.trim().split(/\r?\n/).map(line=>line.split('\t').map(esc)))+'<p>'+esc((result.errors||[]).map((e:any)=>e.message||e).join(' · '))+'</p>', 'Confirm addition',async()=>{
+ form('Review roster',table(['ID','Surname','Given names','Initial'],text.trim().split(/\r?\n/).map(line=>line.split('\t').map(esc)))+'<p>'+esc((result.errors||[]).map((e:any)=>e.message||(e.error?("Line "+e.line+": "+e.error):e)).join(' · '))+'</p>', 'Confirm addition',async()=>{
  await api(path()+'/confirm',{token:result.token})
  await saved('Roster updated')
  },true)

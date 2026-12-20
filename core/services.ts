@@ -70,8 +70,12 @@ export async function record(db:D1Database,input:Mutation,
     (revision_id,scope,seq,actor,request_key,digest,resource_id,version)
     SELECT ?,?,COALESCE(MAX(seq),0)+1,?,?,?,?,? FROM revisions WHERE scope=?`,
     revisionId,scope,actor,key,await digest(payload),id,version,scope)
-  const history=changes.map(({kind,id,before,after},i)=>sql(db,
-    'INSERT INTO changes VALUES (?,?,?,?,?,?)',revisionId,i,kind,id,audit(before),audit(after)))
+  // A batch import can affect thousands of cells. Use one D1 statement
+  // instead of consuming a query per change. Keep serialized nulls intact.
+  const rows=changes.map(({kind,id,before,after})=>[kind,id,audit(before),audit(after)])
+  const history=rows.length?[sql(db,`INSERT INTO changes
+    SELECT ?,CAST(j.key AS INTEGER),json_extract(j.value,'$[0]'),json_extract(j.value,'$[1]'),
+      json_extract(j.value,'$[2]'),json_extract(j.value,'$[3]') FROM json_each(?) j`,revisionId,JSON.stringify(rows))]:[]
   const statements=[revision,...history,...build(revisionId)]
   try { await db.batch(statements) }
   catch(e) {
