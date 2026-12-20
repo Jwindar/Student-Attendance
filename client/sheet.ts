@@ -51,7 +51,7 @@ pages.sheet=async v=>{
  const tick=++live
  v.innerHTML=title('Attendance',data.rows.length+' students · '+data.days.length+(data.days.length===1?' event day':' event days'),
  (admin()?btn('＋ Event','day'):'')+(can('roster')?btn('Manage roster','page:roster'):'')+(can('import')&&open.length?btn('Import CSV','chooseCsv','primary'):''))+bar+
- '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Checkpoint">'+options([['','All checkpoints'],...allChecks])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range'):'')+'</div><div id="matrix"></div><small>Counts show checked / eligible. Fines update after finalization. '+(editable?'Right-click a box or press Shift + F10 to excuse a student.':'Read-only sheet.')+'</small>'
+ '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Checkpoint">'+options([['','All checkpoints'],...allChecks])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Counts show checked / eligible. Fines update after finalization. '+(editable?'Long-press, right-click or press Shift + F10 to excuse a student.':'Read-only sheet.')+'</small>'
  const matrix=el('#matrix')
  function filter(){
  matrix.querySelectorAll('tbody tr').forEach((tr:any,i)=>{
@@ -77,24 +77,40 @@ pages.sheet=async v=>{
  if(!day||!checkpoint||!person?.cells[checkpoint])return
  return {day,person,checkpoint,cell:person.cells[checkpoint]}
  }
+ const busy=new Set<string>()
+ function merge(updates:any){
+ if(!v.isConnected||updates.revision<data.revision)return
+ if(updates.partial){
+  for(const patch of updates.rows){
+   const row=data.rows.find((p:any)=>p.id===patch.id)
+   if(row)Object.assign(row.cells,patch.cells)
+  }
+  data.revision=updates.revision
+ }else if(!updates.unchanged)Object.assign(data,updates)
+ }
  async function write(day:any,checks:any[],key:string=crypto.randomUUID()){
+ if(checks.some(c=>busy.has(c.person+':'+c.checkpoint)))return notify('Wait for this check to finish saving.')
+ checks.forEach(c=>busy.add(c.person+':'+c.checkpoint))
  pending++
  const sync=el('#sync')
  sync.textContent='Saving…'
  try{
  const result=await api('/days/'+day.id+'/checks',{checks},'POST',key)
  if(result.revisionId)s.undo=result.revisionId
- const updated=await api(path)
+ const updated=await api(path+'?since='+data.revision)
  if(!v.isConnected)return
- Object.assign(data,updated);draw()
- sync.textContent='Saved'
+ merge(updated)
+ if(pending===1){draw();sync.textContent='Saved'}
+ const undo=el<HTMLButtonElement>('#undoLast',v)
+ if(undo)undo.hidden=!s.undo
  }catch(e:any){
  sync.textContent='Review required'
+ if(v.isConnected)draw()
  if(!v.isConnected)return
  if(e.status===409){show('This sheet changed','<p>Another edit was saved. Reload the latest values before checking again.</p>'+btn('Reload','refresh'));return}
  actions.retrySave=()=>{modal.close();return write(day,checks,key)}
  show('Save not confirmed','<p>'+esc(e.message)+'</p>'+btn('Retry','retrySave'))
- }finally{pending--}
+ }finally{pending--;checks.forEach(c=>busy.delete(c.person+':'+c.checkpoint))}
  }
  matrix.onchange=e=>{
  const input=e.target as HTMLInputElement,loc=locate(input)
@@ -115,6 +131,11 @@ pages.sheet=async v=>{
  }
  actions.excused=(_,b)=>exception(b)
  matrix.oncontextmenu=e=>{if(editable){e.preventDefault();exception(e.target as HTMLElement)}}
+ let press:number
+ matrix.onpointerdown=e=>{
+ if(e.pointerType==='touch')press=window.setTimeout(()=>exception(e.target as HTMLElement),650)
+ }
+ matrix.onpointerup=matrix.onpointercancel=matrix.onpointermove=()=>clearTimeout(press)
  matrix.onkeydown=e=>{
  const input=e.target as HTMLInputElement
  if(e.key==='F10'&&e.shiftKey){e.preventDefault();exception(input);return}
@@ -126,6 +147,11 @@ pages.sheet=async v=>{
  const els=Array.from(matrix.querySelectorAll<HTMLInputElement>('tbody tr:not([hidden]) input:not(:disabled):not([hidden])')).filter(x=>inline?x.closest('tr')===tr:x.closest('td')!.cellIndex===col)
  els[els.indexOf(input)+direction]?.focus()
  }
+ actions.undoLast=()=>form('Undo most recent edit','<p>Only checks that have not changed since your edit will be reversed.</p>'+field('reason','Reason'),'Undo',async d=>{
+ await api('/history/'+s.undo+'/undo',{reason:d.reason,term:s.term.id,group:s.group})
+ s.undo=null
+ await saved('Edit reversed')
+ })
  actions.chooseCsv=()=>form('Import CSV',select('day','Open event',open.map((d:any)=>[d.id,d.title+' · '+d.date])),'Continue',d=>actions.csv(d.day,v))
  actions.range=()=>{
  const d=open.find((day:any)=>day.checkpoints.some((c:any)=>c.id===focus))
@@ -147,7 +173,7 @@ pages.sheet=async v=>{
  if(document.hidden||pending||modal.open)return
  try{
  const updates=await api(path+'?since='+data.revision)
- if(!pending&&v.isConnected&&updates.rows&&updates.revision!==data.revision){Object.assign(data,updates);draw()}
+ if(!pending&&v.isConnected&&updates.rows&&updates.revision!==data.revision){merge(updates);draw()}
  }catch{if(v.isConnected)el('#sync').textContent='Sync interrupted'}
  }
  const interval=setInterval(poll,15000)
