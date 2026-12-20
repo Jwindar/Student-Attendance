@@ -1,7 +1,9 @@
+import { accounts } from '../accounts/views'
 import type { Env } from '../core/models'
 import { error } from '../core/services'
 
 export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(req.method==='GET' && path==='/health') return {ok:true}
+  if(/^\/(session|sessions|setup|accounts)(\/|$)/.test(path)) return accounts(req,env,path)
   error(404,'Unknown route')
 }

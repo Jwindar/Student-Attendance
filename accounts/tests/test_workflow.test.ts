@@ -1,0 +1,51 @@
+import { env } from 'cloudflare:test'
+import { expect,test } from 'vitest'
+import worker from '../../src'
+
+const origin='https://app.example'
+const secret='synthetic test setup key'
+const password='synthetic password'
+const admin={name:'Admin',login:'001',password,secret}
+const bindings={DB:env.DB,BOOTSTRAP_SECRET:secret}
+function request(path:string,data?:unknown,cookie='',method=data?'POST':'GET',key:string=crypto.randomUUID()){
+  return new Request(origin+'/api/v1/'+path,{method,headers:{origin,cookie,'Idempotency-Key':key,
+    'Content-Type':'application/json'},body:JSON.stringify(data)})
+}
+async function call(...args:Parameters<typeof request>){
+  const res=await worker.fetch(request(...args),bindings)
+  const cookie=res.headers.get('Set-Cookie')?.split(';')[0]??''
+  return {status:res.status,cookie,body:await res.json<any>()}
+}
+
+test('test_limited_officer',async()=>{
+  const root=await call('setup',admin)
+  expect(root.status).toBe(200)
+  const officer={name:'Officer',login:'0017',role:'officer',groups:['1'],active:true,password}
+  const saved=await call('accounts',officer,root.cookie,'POST','create')
+  expect(saved.status).toBe(200)
+  expect((await call('accounts',officer,root.cookie,'POST','create')).body).toEqual(saved.body)
+  const {cookie,body}=await call('sessions',{login:'0017',password})
+  expect(body.user.login).toBe('0017')
+  const {authorize,user}=await import('../services')
+  const actor=await user(request('session',undefined,cookie),bindings)
+  authorize(actor,'check','1')
+  expect(()=>authorize(actor,'read','2')).toThrow()
+  expect(()=>authorize(actor,'pay','1')).toThrow()
+  expect((await call('accounts',undefined,cookie)).status).toBe(403)
+  const path='accounts/'+saved.body.id
+  expect((await call(path,{active:false,version:1},root.cookie,'PATCH')).status).toBe(200)
+  expect((await call('session',undefined,cookie)).body.user).toBeNull()
+  const result=await call('accounts',undefined,root.cookie)
+  expect(result.body.accounts).toContainEqual(expect.objectContaining({name:'Officer',active:false}))
+  expect(JSON.stringify(result.body)).not.toContain('hash')
+})
+
+test('one administrator wins setup and cannot disable the last admin',async()=>{
+  expect((await call('setup',{...admin,secret:'wrong'})).status).toBe(403)
+  const attempts=await Promise.all([call('setup',admin),call('setup',{...admin,login:'002'})])
+  expect(attempts.map(x=>x.status).sort()).toEqual([200,409])
+  const {cookie,body}=attempts.find(x=>x.status===200)!
+  expect((await call('accounts/'+body.user.id,{version:1,active:false},cookie,'PATCH')).status).toBe(409)
+  expect((await call('sessions',undefined,cookie,'DELETE')).status).toBe(200)
+  expect((await call('session',undefined,cookie)).body.user).toBeNull()
+})
