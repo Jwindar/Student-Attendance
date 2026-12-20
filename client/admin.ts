@@ -10,7 +10,7 @@ pages.accounts=async v=>{
 actions.account=id=>{
  const a=accounts.accounts.find((a:any)=>a.id===id)||{role:'officer',active:true,groups:[]}
  form(id?'Edit account':'New account',field('name','Full name',a.name)+field('login','ID number',a.login)+
- field('password',id?'Reset password · leave blank to keep':'Password · 12+ characters','','password','autocomplete="new-password" minlength="12" '+(id?'':'required'))+
+ field('password',id?'Reset password · leave blank to keep':'Password · 15+ characters','','password','autocomplete="new-password" minlength="15" '+(id?'':'required'))+
  select('role','Role',roles,a.role)+check('active','Account enabled',a.active)+
  '<section id="scope" class="stack"><h3>Access</h3><div class="pair" id="perms"></div><h3>Assigned groups</h3><p>Leave blank for all groups.</p><div class="pair">'+
  groups.map(([g,label])=>check('group_'+g,label,a.groups.includes(g))).join('')+'</div></section>',id?'Save changes':'Create account',async d=>{
