@@ -1,6 +1,10 @@
 import { env } from 'cloudflare:test'
-import { expect,test } from 'vitest'
+import { beforeEach,expect,test } from 'vitest'
 import worker from '../../src'
+
+beforeEach(async()=>{
+  await env.DB.batch(['sessions','accounts','login_attempts'].map(table=>env.DB.prepare('DELETE FROM '+table)))
+})
 
 const origin='https://app.example'
 const secret='synthetic test setup key'
@@ -21,6 +25,7 @@ test('test_limited_officer',async()=>{
   const root=await call('setup',admin)
   expect(root.status).toBe(200)
   const officer={name:'Officer',login:'0017',role:'officer',groups:['1'],active:true,password}
+  expect((await call('accounts',{...officer,groups:undefined},root.cookie)).status).toBe(422)
   const saved=await call('accounts',officer,root.cookie,'POST','create')
   expect(saved.status).toBe(200)
   expect((await call('accounts',officer,root.cookie,'POST','create')).body).toEqual(saved.body)
@@ -32,9 +37,14 @@ test('test_limited_officer',async()=>{
   expect(()=>authorize(actor,'read','2')).toThrow()
   expect(()=>authorize(actor,'pay','1')).toThrow()
   expect((await call('accounts',undefined,cookie)).status).toBe(403)
+  const {record,first}=await import('../../core/services')
+  await record(env.DB,{actor:actor.id,scope:'test',key:'record',payload:{},id:'1',version:1,changes:[]},()=>[])
   const path='accounts/'+saved.body.id
+  expect((await call(path,{role:'viewer',version:1},root.cookie,'PATCH')).status).toBe(422)
   expect((await call(path,{active:false,version:1},root.cookie,'PATCH')).status).toBe(200)
   expect((await call('session',undefined,cookie)).body.user).toBeNull()
+  expect(await first(env.DB,"SELECT name FROM accounts a JOIN revisions r ON a.id=r.actor WHERE r.scope='test'"))
+    .toEqual({name:'Officer'})
   const result=await call('accounts',undefined,root.cookie)
   expect(result.body.accounts).toContainEqual(expect.objectContaining({name:'Officer',active:false}))
   expect(JSON.stringify(result.body)).not.toContain('hash')
@@ -48,4 +58,16 @@ test('one administrator wins setup and cannot disable the last admin',async()=>{
   expect((await call('accounts/'+body.user.id,{version:1,active:false},cookie,'PATCH')).status).toBe(409)
   expect((await call('sessions',undefined,cookie,'DELETE')).status).toBe(200)
   expect((await call('session',undefined,cookie)).body.user).toBeNull()
+})
+
+test('setup replay returns a receipt without another session',async()=>{
+  const setup=(data:unknown)=>call('setup',data,'','POST','setup-key')
+  const created=await setup(admin)
+  const retry=await setup(admin)
+  expect(retry.status).toBe(200)
+  expect(retry.body.id).toBe(created.body.user.id)
+  expect(retry.cookie).toBe('')
+  expect((await setup({...admin,name:'Changed'})).status).toBe(409)
+  const path='accounts/'+created.body.user.id
+  expect((await call(path,{role:'officer',version:1,permissions:['read']},created.cookie,'PATCH')).status).toBe(422)
 })

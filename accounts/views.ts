@@ -44,8 +44,13 @@ export async function accounts(req:Request,env:Env,path:string) {
   const target=method==='PATCH'?path.match(/^\/accounts\/([\w-]+)$/)?.[1]:undefined
   if(!target && !setup && !(path==='/accounts' && method==='POST')) error(404,'Unknown route')
   const input=await body(req)
+  const key=req.headers.get('Idempotency-Key')??''
+  let prior:{actor:string}|null=null
   if(setup){
-    if(!await empty()) error(409,'Setup already completed')
+    if(!await empty()){
+      prior=await first(db,"SELECT actor FROM revisions WHERE scope='bootstrap' AND request_key=?",key)
+      if(!prior) error(409,'Setup already completed')
+    }
     await throttle(req,db,'setup')
     if(!env.BOOTSTRAP_SECRET || typeof input.secret!=='string' ||
       !equal(await digest(input.secret),await digest(env.BOOTSTRAP_SECRET))) error(403,'Invalid setup secret')
@@ -53,8 +58,7 @@ export async function accounts(req:Request,env:Env,path:string) {
   const existing=target?await first<Row>(db,'SELECT * FROM accounts WHERE id=?',target):null
   if(target && !existing) error(404,'Unknown account')
   const before=existing?profile(existing):null
-  const key=req.headers.get('Idempotency-Key')??''
-  const id=target??crypto.randomUUID()
+  const id=target??prior?.actor??crypto.randomUUID()
   const principal=actor?.id??id
   const {password,secret,...fields}=input
   let salt=existing?.salt,hash=existing?.hash
@@ -62,10 +66,10 @@ export async function accounts(req:Request,env:Env,path:string) {
     if(typeof password!=='string'||password.length<15||password.length>256)
       error(422,'Use a password of 15 to 256 characters')
     // Stable and unique per creator/request, so retries can compare slow hashes.
-    salt=await digest([principal,key])
+    salt=await digest([principal,path,key])
     hash=await derive(password,salt)
   }
-  const info={actor:principal,scope:'accounts',key,payload:{path,fields,reset:password===undefined?null:hash}}
+  const info={actor:principal,scope:setup?'bootstrap':'accounts',key,payload:{path,fields,reset:password===undefined?null:hash}}
   const saved=await replay(db,info)
   if(saved) return saved
   if(existing && existing.version!==input.version) error(409,'Account changed')
@@ -75,6 +79,10 @@ export async function accounts(req:Request,env:Env,path:string) {
   const active=setup?true:fields.active??before?.active??true
   if(typeof name!=='string'||!name.trim()||name.length>120||typeof active!=='boolean'||
     typeof role!=='string'||!Object.hasOwn(defaults,role)) error(422,'Invalid account')
+  if(role!=='admin' && (!before||before.role==='admin') && !Array.isArray(fields.groups))
+    error(422,'Choose the groups this account can access')
+  if(before && before.role!==role && !Array.isArray(fields.permissions))
+    error(422,'Confirm permissions when changing role')
   const groups=role==='admin'?[]:subset(fields.groups??before?.groups??[],['1','2','3','4','officers'])
   const permissions=role==='admin'?actions:subset(fields.permissions??
     (before?.role===role?before.permissions:defaults[role]),actions)
