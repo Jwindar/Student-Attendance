@@ -1,3 +1,4 @@
+import {billing} from '../billing/views'
 import {attendance} from '../attendance/views'
 import { events } from '../events/views'
 import { roster } from '../rosters/views'
@@ -13,5 +14,6 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/terms\/[\w-]+\/roster(?:\/[\w-]+)?$/.test(path)) return roster(req,env,path)
   if(/^\/(settings|terms\/[\w-]+\/days|days\/[\w-]+(?:\/(?:open|eligibility\/(?:preview|confirm)))?)$/.test(path)) return events(req,env,path)
   if(/^\/(terms\/[\w-]+\/groups\/[\w-]+\/sheet|days\/[\w-]+\/checks)$/.test(path)) return attendance(req,env,path)
+  if(/^\/days\/[\w-]+\/(?:finalize\/(?:preview|confirm)|reopen)$/.test(path)) return billing(req,env,path)
   error(404,'Unknown route')
 }
