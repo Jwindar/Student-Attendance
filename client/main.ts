@@ -31,6 +31,7 @@ async function boot(){
  return
  }
  s.user=user
+ if(admin())s.department=(await api('/settings')).department
  s.render=render
  await render()
 }

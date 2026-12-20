@@ -31,7 +31,7 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>()){
  return `<tr data-row="${i}"><td class="pin">${esc(p.name)}</td>`+days.map((d:any)=>d.checks.map((c:any)=>{
  const cell=p.cells[c.id]
  if(!cell)return '<td>—</td>'
- const editable=edit&&d.state==='open'
+ const editable=edit&&['open','reopened'].includes(d.state)
  const label=esc([p.name,d.title,kindLabel(c.kind)].join(', '))
  return `<td data-cell="${esc(c.id)}" class="${changed.has(p.id+':'+c.id)?'changed':''}"><input type="checkbox" aria-label="${label}" title="${label}" ${cell.value==='checked'?'checked':''} ${editable?'':'disabled'} ${cell.value==='excused'?'hidden':''}>${cell.value==='excused'?(editable?btn('Excused','excused','plain'):'Excused'):''}</td>`
  }).join('')).join('')+'<td class="money">'+money(p.fines)+'</td></tr>'
@@ -46,7 +46,7 @@ pages.sheet=async v=>{
  if(!v.isConnected)return
  let focus='',query='',missing=false
  const editable=can('check')&&s.term.state==='open'
- const open=data.days.filter((d:any)=>d.state==='open')
+ const open=data.days.filter((d:any)=>['open','reopened'].includes(d.state))
  const allChecks=data.days.flatMap((d:any)=>d.checkpoints.map((c:any)=>[c.id,d.title+' · '+d.date+' · '+kindLabel(c.kind)]))
  const tick=++live
  v.innerHTML=title('Attendance',data.rows.length+' students · '+data.days.length+(data.days.length===1?' event day':' event days'),
@@ -105,7 +105,7 @@ pages.sheet=async v=>{
  }
  function exception(target:HTMLElement){
  const loc=locate(target)
- if(!loc||!editable||loc.day.state!=='open')return
+ if(!loc||!editable||!['open','reopened'].includes(loc.day.state))return
  const {day,person,checkpoint,cell}=loc
  const excused=cell.value==='excused'
  form(excused?'Remove excuse':'Excuse attendance','<p>'+esc(person.name)+' · '+esc(day.title)+'</p>'+field('reason','Reason'),excused?'Set unchecked':'Excuse',v=>{

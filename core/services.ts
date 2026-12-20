@@ -33,6 +33,8 @@ export async function digest(value:unknown) {
 }
 // Only domain fields belong in history. Never serialize arbitrary payload keys.
 const auditFields=new Set([
+  'department','zone','windows','title','groups','sessions','uniform','rates','student','checkpoints',
+  'AM_IN','AM_OUT','PM_IN','PM_OUT','UNIFORM','FLAT',
   'id','name','v','version','settings','state','active','status','role','group','year','officer',
   'personId','termId','dayId','checkpointId','groupId','semester','academicYear','studentNumber',
   'date','am','pm','checked','locked','mode','kind','count','amount','amountCents','balance',

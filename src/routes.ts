@@ -1,3 +1,4 @@
+import { events } from '../events/views'
 import { roster } from '../rosters/views'
 import { terms } from '../terms/views'
 import { accounts } from '../accounts/views'
@@ -9,5 +10,6 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/(session|sessions|setup|accounts)(\/|$)/.test(path)) return accounts(req,env,path)
   if(/^\/terms(?:\/[\w-]+\/state)?$/.test(path)) return terms(req,env,path)
   if(/^\/terms\/[\w-]+\/roster(?:\/[\w-]+)?$/.test(path)) return roster(req,env,path)
+  if(/^\/(settings|terms\/[\w-]+\/days|days\/[\w-]+(?:\/(?:open|eligibility\/(?:preview|confirm)))?)$/.test(path)) return events(req,env,path)
   error(404,'Unknown route')
 }

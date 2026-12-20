@@ -7,7 +7,7 @@ pages.days=async v=>{
  days=(await api('/terms/'+s.term.id+'/days')).days
  const edit=s.term.state==='open'
  v.innerHTML=title('Events','Attendance sessions and fines for each date',edit?btn('＋ Create event','day','primary'):'')+
- (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+(d.state==='draft'?btn('Open attendance','openDay:'+d.id,'primary'):btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary'))):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
+ (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+(d.state==='draft'?btn('Open attendance','openDay:'+d.id,'primary'):btn('Eligibility','eligible:'+d.id)+btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary'))):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
 }
 actions.openDay=async id=>{
  await api('/days/'+id+'/open',{version:days.find(d=>d.id===id).version})
@@ -16,8 +16,9 @@ actions.openDay=async id=>{
 actions.reopen=id=>form('Reopen attendance','<p>Posted charges stay in place until you finalize again.</p>'+field('reason','Reason'),'Reopen',async d=>{
  await api('/days/'+id+'/reopen',{...d,version:days.find(day=>day.id===id).version});await saved()
 })
-actions.day=id=>{
- const d=days.find(day=>day.id===id)||{sessions:['AM','PM'],groups:groups.map(g=>g[0]),mode:'check'}
+actions.day=async id=>{
+ const defaults=id?null:await api('/settings')
+ const d=days.find(day=>day.id===id)||{rates:defaults?.rates,sessions:['AM','PM'],groups:groups.map(g=>g[0]),mode:'check'}
  const prices=[...kinds,'FLAT','UNIFORM']
  form(id?'Edit event':'Create event',
  '<div class="pair">'+field('title','Event name',d.title)+field('date','Date',d.date,'date')+'</div>'+
@@ -56,9 +57,20 @@ pages.settings=async v=>{
  '<article class="card stack"><h2>'+esc(settings.department)+'</h2><p>'+esc(settings.zone)+'</p>'+
  table(['Check','Start · inclusive','End · exclusive'],kinds.map(k=>[kindLabel(k),...(settings.windows?.[k]||['—','—']).map(esc)]))+
  '<div>'+btn('Edit settings','editSettings','primary')+'</div></article>'+btn('Backup and recovery','backup')
- actions.editSettings=()=>form('General settings',field('department','Department',settings.department)+field('zone','Time zone',settings.zone||'Asia/Manila')+
- kinds.map(k=>'<div class="pair">'+field(k+'0',kindLabel(k)+' · start',settings.windows?.[k]?.[0],'time')+field(k+'1','End',settings.windows?.[k]?.[1],'time')+'</div>').join(''),'Save settings',async d=>{
- await api('/settings',{department:d.department,zone:d.zone,version:settings.version,windows:Object.fromEntries(kinds.map(k=>[k,[d[k+'0'],d[k+'1']]]))},'PUT')
+ actions.editSettings=()=>form('General settings',field('department','Department',settings.department)+field('zone','Time zone',settings.zone||'Asia/Manila')+'<h3>CSV windows</h3><p>Leave all blank for manual attendance only.</p>'+
+ kinds.map(k=>'<div class="pair">'+field(k+'0',kindLabel(k)+' · start',settings.windows?.[k]?.[0],'time','')+field(k+'1','End',settings.windows?.[k]?.[1],'time','')+'</div>').join('')+'<h3>Default fine amounts in pesos</h3>'+[...kinds,'UNIFORM','FLAT'].map(k=>'<div class="pair">'+['student','officer'].map(role=>field(role+k,kindLabel(k)+' · '+role,(settings.rates?.[role]?.[k]??(k==='UNIFORM'?10000:role==='officer'?5000:2500))/100,'number','min="0" step="0.01" required')).join('')+'</div>').join(''),'Save settings',async d=>{
+ await api('/settings',{department:d.department,zone:d.zone,version:settings.version,rates:Object.fromEntries(['student','officer'].map(role=>[role,Object.fromEntries([...kinds,'UNIFORM','FLAT'].map(k=>[k,Math.round(100*Number(d[role+k]))]))])),windows:Object.fromEntries(kinds.filter(k=>d[k+'0']||d[k+'1']).map(k=>[k,[d[k+'0'],d[k+'1']]]))},'PUT')
  s.department=d.department;await saved()
+ })
+}
+actions.eligible=async id=>{
+ const members=(await api('/terms/'+s.term.id+'/roster')).members
+ if(!members.length)throw Error('This semester has no students.')
+ const path='/days/'+id+'/eligibility/'
+ form('Correct attendance eligibility',select('person','Student',members.map((p:any)=>[p.id,p.name+' · '+p.number]))+select('action','Change',[['include','Include this student'],['exclude','Exclude this student']])+field('reason','Reason'),'Review',async v=>{
+ const change=await api(path+'preview',{person:v.person,eligible:v.action==='include',reason:v.reason,version:days.find(d=>d.id===id).version})
+ form('Review eligibility','<p>Group '+esc(change.group)+' · Maximum potential charge '+money(change.maximum)+'</p><p>Exact changes will be reviewed at finalization.</p>','Confirm',async()=>{
+ await api(path+'confirm',{token:change.token});await saved('Eligibility updated')
+ })
  })
 }
