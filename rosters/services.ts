@@ -45,7 +45,8 @@ export async function preview(db:D1Database,actor:string,term:string,group:strin
  if(errors.length) return {count:rows.length,errors,token:null}
  const token=crypto.randomUUID()
  await db.batch([
-   sql(db,'DELETE FROM roster_previews WHERE expires<=?',Date.now()),
+   // Confirmed rows retain only authorization metadata for receipt replay.
+   sql(db,'DELETE FROM roster_previews WHERE used=0 AND expires<=?',Date.now()),
    sql(db,'INSERT INTO roster_previews(token,actor,term_id,group_id,year,data,expires) VALUES(?,?,?,?,?,?,?)',
      token,actor,term,group,year,JSON.stringify(rows),Date.now()+600000)
  ])

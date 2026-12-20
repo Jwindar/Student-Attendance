@@ -45,6 +45,19 @@ it('rejects malformed rows, restricted assignments, reused previews and competin
  expect((await call(path+'?group=2')).status).toBe(403)
  expect((await call(path+'/preview',{group:'2',year:'2',text:'5\tA\tB'})).status).toBe(403)
 })
+it('replays after preview cleanup and compares names containing commas',async()=>{
+ const {db,call,path,preview,term}=await setup()
+ const {token}=await preview('1','0007\tCruz\tLuis, Jr.\tA.')
+ const retry=()=>call(path+'/confirm',{token},'POST','original')
+ const result=await retry()
+ expect(result.status).toBe(200)
+ await db.prepare('UPDATE roster_previews SET expires=0 WHERE token=?').bind(token).run()
+ await preview('1','0008\tCruz\tLuis, Sr.')
+ expect(await retry()).toEqual(result)
+ expect(await candidate_count(db,term,'Luis, Jr. A. Cruz')).toBe(1)
+ expect(await candidate_count(db,term,'Cruz, Luis, Jr. A.')).toBe(1)
+ expect(await candidate_count(db,term,'Jr. A. Cruz, Luis')).toBe(0)
+})
 it('promotes eligible years only',()=>{
  const options={promote:true,retainOfficers:false}
  expect(promoted({year:3,officer:1},options)).toEqual({year:4,officer:0})
