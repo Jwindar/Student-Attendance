@@ -1,0 +1,101 @@
+import type { Change } from './models'
+
+export class HttpError extends Error {
+  status:number
+  constructor(status:number, message:string) { super(message); this.status=status }
+}
+export function error(status:number,message:string):never { throw new HttpError(status,message) }
+export function sql(db:D1Database,query:string,...args:unknown[]) {
+  const statement=db.prepare(query)
+  return args.length ? statement.bind(...args) : statement
+}
+export function first<T>(db:D1Database,query:string,...args:unknown[]) {
+  return sql(db,query,...args).first<T>()
+}
+export async function all<T>(db:D1Database,query:string,...args:unknown[]) {
+  return (await sql(db,query,...args).all<T>()).results
+}
+export function guard(db:D1Database,condition:string,...args:unknown[]) {
+  return sql(db,'INSERT INTO preconditions SELECT 0 WHERE NOT COALESCE(('+condition+'),0)',...args)
+}
+
+function json(value:unknown) {
+  return JSON.stringify(value,(_,v)=>v && typeof v==='object' && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])) : v) ?? 'null'
+}
+export async function digest(value:unknown) {
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json(value)))
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
+}
+function audit(value:unknown) {
+  return JSON.stringify(value,(key,v)=>/password|secret|token|credential|privateCode|lookupCode|rawImport|digest|hash|salt/i.test(key)
+    ? undefined : v) ?? 'null'
+}
+
+type RequestInfo={actor:string,scope:string,key:string,payload:unknown}
+type Receipt={id:string,version:number,revisionId:string}
+type Mutation=RequestInfo & {changes:Change[],id:string,version:number}
+
+// Call after authorization. Payload includes the operation, target and expected versions.
+export async function replay(db:D1Database,input:RequestInfo):Promise<Receipt|null> {
+  const {actor,scope,key,payload}=input
+  if(typeof key!=='string' || !key.trim() || key.length>128) error(422,'Invalid request key')
+  const row=await first<Receipt & {digest:string}>(db,`SELECT resource_id AS id, version,
+    revision_id AS revisionId, digest FROM revisions WHERE actor=? AND scope=? AND request_key=?`,actor,scope,key)
+  if(!row) return null
+  if(row.digest!==await digest(payload)) error(409,'Request key already used')
+  return {id:row.id,version:row.version,revisionId:row.revisionId}
+}
+export async function record(db:D1Database,input:Mutation,
+  build:(revisionId:string)=>D1PreparedStatement[]):Promise<Receipt> {
+  const saved=await replay(db,input)
+  if(saved) return saved
+  const {actor,scope,key,payload,id,version,changes}=input
+  const revisionId=crypto.randomUUID()
+  const revision=sql(db,`INSERT INTO revisions
+    (revision_id,scope,seq,actor,request_key,digest,resource_id,version)
+    SELECT ?,?,COALESCE(MAX(seq),0)+1,?,?,?,?,? FROM revisions WHERE scope=?`,
+    revisionId,scope,actor,key,await digest(payload),id,version,scope)
+  const history=changes.map(({kind,id,before,after},i)=>sql(db,
+    'INSERT INTO changes VALUES (?,?,?,?,?,?)',revisionId,i,kind,id,audit(before),audit(after)))
+  const statements=[revision,...history,...build(revisionId)]
+  try { await db.batch(statements) }
+  catch(e) {
+    const concurrent=await replay(db,input)
+    if(concurrent) return concurrent
+    if(/stale_state|UNIQUE constraint failed/i.test(String(e))) error(409,'State changed. Refresh and retry.')
+    throw e
+  }
+  return {id,version,revisionId}
+}
+
+type Operation={op:string, actor:string, scope:string, manifest:string[]}
+export async function stage(db:D1Database,operation:Operation,part:number,data:unknown) {
+  const {op,actor,scope,manifest}=operation
+  const hash=await digest(data)
+  if(!Number.isSafeInteger(part) || manifest[part]!==hash || json(data).length>64000) error(422,'Invalid part')
+  try {
+    await db.batch([
+      sql(db,'INSERT INTO operations VALUES (?,?,?,?,NULL) ON CONFLICT(op) DO NOTHING',op,actor,scope,json(manifest)),
+      guard(db,'EXISTS(SELECT 1 FROM operations WHERE op=? AND actor=? AND scope=? AND manifest=? AND published IS NULL)',
+        op,actor,scope,json(manifest)),
+      sql(db,'INSERT INTO chunks VALUES (?,?,?,?) ON CONFLICT(op,part) DO NOTHING',op,part,hash,json(data))
+    ])
+  } catch(e) {
+    if(String(e).includes('stale_state')) error(409,'Operation changed')
+    throw e
+  }
+}
+
+// Include in record() with the feature's resource version and access checks.
+export function publish(db:D1Database,operation:Operation,revisionId:string) {
+  const {op,actor,scope,manifest}=operation
+  return [
+    guard(db,`EXISTS(SELECT 1 FROM operations o JOIN revisions r ON r.actor=o.actor AND r.scope=o.scope
+      WHERE r.revision_id=? AND o.op=? AND o.actor=? AND o.scope=? AND o.manifest=? AND o.published IS NULL
+      AND json_array_length(o.manifest)>0 AND NOT EXISTS (
+        SELECT 1 FROM json_each(o.manifest) m LEFT JOIN chunks c ON c.op=o.op AND c.part=m.key
+        WHERE c.digest IS NULL OR c.digest IS NOT m.value))`,revisionId,op,actor,scope,json(manifest)),
+    sql(db,'UPDATE operations SET published=? WHERE op=?',revisionId,op)
+  ]
+}

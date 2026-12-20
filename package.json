@@ -1,0 +1,1 @@
+{"name":"attendance","private":true,"type":"module","scripts":{"build":"vite build","dev":"npm run build && wrangler dev","test":"vitest run","check":"tsc --noEmit","migrate":"wrangler d1 migrations apply DB --local"}}
