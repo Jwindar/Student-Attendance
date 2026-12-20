@@ -12,11 +12,12 @@ actions.account=id=>{
  form(id?'Edit account':'New account',field('name','Full name',a.name)+field('login','ID number',a.login)+
  field('password',id?'Reset password · leave blank to keep':'Password · 15+ characters','','password','autocomplete="new-password" minlength="15" '+(id?'':'required'))+
  select('role','Role',roles,a.role)+check('active','Account enabled',a.active)+
- '<section id="scope" class="stack"><h3>Access</h3><div class="pair" id="perms"></div><h3>Assigned groups</h3><p>Leave blank for all groups.</p><div class="pair">'+
- groups.map(([g,label])=>check('group_'+g,label,a.groups.includes(g))).join('')+'</div></section>',id?'Save changes':'Create account',async d=>{
+ '<section id="scope" class="stack"><h3>Access</h3><div class="pair" id="perms"></div><h3>Assigned groups</h3><p>Select at least one group. Select every group for department access.</p><div class="pair">'+
+ groups.map(([g,label])=>check('group_'+g,label,a.groups.includes(g)||!!id&&!a.groups.length)).join('')+'</div></section>',id?'Save changes':'Create account',async d=>{
  const data={name:d.name,login:d.login,password:d.password||undefined,active:!!d.active,role:d.role,version:a.version,
  groups:d.role==='admin'?[]:groups.map(g=>g[0]).filter(g=>d['group_'+g]),
  permissions:d.role==='admin'?accounts.actions:accounts.actions.filter((p:string)=>d['perm_'+p])}
+ if(data.role!=='admin'&&!data.groups.length)throw Error('Choose assigned groups.')
  await api('/accounts'+(id?'/'+id:''),data,id?'PATCH':'POST');await saved()
  })
  const role=el<HTMLSelectElement>('[name=role]',modal)
@@ -24,7 +25,7 @@ actions.account=id=>{
  el('#scope').hidden=role.value==='admin'
  el('#perms').innerHTML=accounts.actions.map((p:string)=>check('perm_'+p,p,perms.includes(p))).join('')
  }
- role.onchange=()=>render(accounts.defaults[role.value])
+ role.onchange=()=>render(accounts.defaults[role.value].filter((p:string)=>!id||!accounts.defaults[a.role].includes(p)||a.permissions.includes(p)))
  render(a.permissions||accounts.defaults[role.value])
 }
 pages.terms=v=>{

@@ -49,7 +49,7 @@ pages.sheet=async v=>{
  const open=data.days.filter((d:any)=>d.state==='open')
  const allChecks=data.days.flatMap((d:any)=>d.checkpoints.map((c:any)=>[c.id,d.title+' · '+d.date+' · '+kindLabel(c.kind)]))
  const tick=++live
- v.innerHTML=title('Attendance',data.rows.length+' students · '+data.days.length+' event days',
+ v.innerHTML=title('Attendance',data.rows.length+' students · '+data.days.length+(data.days.length===1?' event day':' event days'),
  (admin()?btn('＋ Event','day'):'')+(can('roster')?btn('Manage roster','page:roster'):'')+(can('import')&&open.length?btn('Import CSV','chooseCsv','primary'):''))+bar+
  '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Checkpoint">'+options([['','All checkpoints'],...allChecks])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range'):'')+'</div><div id="matrix"></div><small>Counts show checked / eligible. Fines update after finalization. '+(editable?'Right-click a box or press Shift + F10 to excuse a student.':'Read-only sheet.')+'</small>'
  const matrix=el('#matrix')

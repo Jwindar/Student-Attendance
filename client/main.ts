@@ -37,7 +37,7 @@ async function render(){
  s.terms=terms
  s.term=terms.find((t:any)=>t.id===s.term?.id)||terms.find((t:any)=>t.active)||terms[0]
  const allowed=Object.keys(nav).filter(k=>admin()||({sheet:can('read'),summary:can('finance'),roster:can('roster')} as any)[k])
- if(!s.term&&admin())s.page='terms'
+ if(!s.term&&admin()&&!['settings','accounts'].includes(s.page))s.page='terms'
  if(!allowed.includes(s.page))s.page=allowed[0]
  app.innerHTML=`<div class="shell"><aside>${brand}<nav>${allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')}</nav>
  <div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside>
