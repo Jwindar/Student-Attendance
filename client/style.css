@@ -1,0 +1,89 @@
+*{box-sizing:border-box}
+:root{font:15px/1.5 'Segoe UI',system-ui,sans-serif;color:#19332d;background:#f5f7f5;--green:#116653;--ink:#173730;--line:#dce4df;--muted:#586e67}
+body,h1,h2,h3,p{margin:0}
+body{min-width:320px}
+h1,h2,h3{letter-spacing:-.04em;line-height:1.16;font-weight:650;text-wrap:balance}
+h1{font-size:clamp(26px,3vw,36px)}h2{font-size:23px}h3{font-size:17px}
+small,.muted,p{color:var(--muted)}small{font-size:13px}
+a{color:var(--green)}
+button,input,textarea,select{font:inherit;color:inherit;border-radius:9px;min-height:41px;border:1px solid #cad8d1;background:white;padding:8px 12px;max-width:100%}
+input,textarea,select{min-width:0}
+textarea{min-height:100px;resize:vertical}
+button{display:inline-flex;gap:8px;align-items:center;justify-content:center;font-weight:600;font-size:14px;cursor:pointer;transition:.15s}
+button:hover{background:#e8f3ed;border-color:#98b8ac}
+:focus-visible{outline:3px solid #d69b39;outline-offset:2px}
+button:disabled{cursor:default;opacity:.55}
+button.primary{background:var(--green);color:white;border-color:var(--green)}
+button.primary:hover{background:#084c3c}
+button.plain{background:transparent;border-color:transparent}
+button.plain:hover{background:#ecf2ef}
+button.danger,.error{color:#a13922}
+input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--ink);cursor:pointer;vertical-align:middle}
+label{font-weight:600;font-size:14px;display:grid;gap:6px}
+label :is(input,textarea,select){font-weight:400;font-size:15px}
+label:has(>input[type=checkbox]){display:flex;align-items:center;gap:9px}
+form,.stack{display:grid;gap:18px;min-width:0}
+.row,.spread,.brand,.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.spread{justify-content:space-between}
+.row>*{min-width:0}
+.grow{flex:1}
+.pair,.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.card,dialog,.sheet{border-radius:16px;border:1px solid var(--line);background:white;box-shadow:0 2px 4px #0e312607}
+.card{padding:22px}
+.brand{font-weight:700;font-size:22px;letter-spacing:-.9px;color:var(--ink)}
+.brand img{width:36px}
+.gate{display:grid;grid-template-columns:1.05fr 1fr;min-height:100dvh;background:white}
+.cover{background:#d8ebdf url('/campus.svg') center bottom / 100% auto no-repeat;display:flex;flex-direction:column;align-items:start;padding:clamp(32px,5vw,90px);padding-bottom:31vw}
+.cover h1{font:normal clamp(42px,4.8vw,84px)/1 Georgia,serif;letter-spacing:-.055em;margin-top:clamp(46px,9vh,125px)}
+.cover p{margin:20px 0;color:#315e51;font-size:17px;max-width:380px}
+.access{display:grid;align-content:center;justify-content:center;padding:30px}
+.access>div{width:min(380px,calc(100vw - 60px))}
+.access button,.access input{min-height:49px}
+.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.8px;font-weight:750;color:#437165}
+.access form{margin-top:30px}
+.shell{display:grid;grid-template-columns:222px minmax(0,1fr);min-height:100dvh}
+aside{padding:24px 14px;background:white;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:24px}
+aside .brand{padding:0 10px}
+nav{display:grid;gap:4px}
+nav button{justify-content:start;border:0;gap:13px;color:#52625c;white-space:nowrap}
+nav button.active,.tabs button.active{color:var(--green);background:#e1f1e9}
+nav svg{width:19px;height:19px}
+.profile{margin-top:auto;border-top:1px solid var(--line);padding-top:18px;overflow-wrap:anywhere}
+header{border-bottom:1px solid var(--line);padding:15px 3vw;background:white}
+.content{padding:30px 3vw;display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+.tabs{display:flex;gap:4px;overflow:auto}
+.tabs button{border:0;white-space:nowrap;background:transparent}
+.sheet{overflow:auto;max-height:65vh;isolation:isolate}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:#415750;font-size:13px;background:#f0f5f2}
+thead{position:sticky;top:0;z-index:3}
+tbody tr:hover td{background:#f4faf6}
+tfoot td{font-weight:650;background:#e8f2ed}
+.grid th,.grid td{text-align:center;border-right:1px solid var(--line);min-width:58px}
+.grid th{padding:5px;background:#e9f1ed}
+.grid .pin{position:sticky;left:0;z-index:2;text-align:left;background:white;box-shadow:3px 0 4px #22393209;max-width:36vw;white-space:normal;min-width:min(190px,34vw);padding:10px 14px;overflow-wrap:anywhere}
+.grid .money{font-weight:650;background:#edf6f0;min-width:98px}
+.grid td:has(input:checked){font-weight:bold}
+.grid .changed{outline:2px solid #b78a3d;outline-offset:-3px}
+.empty{text-align:center;padding:48px 16px;display:grid;gap:12px;justify-items:center}
+.tag{font-size:12px;font-weight:600;background:#eef3ef;color:var(--green);border-radius:7px;padding:5px 9px}
+.big{font-size:27px;font-weight:650;letter-spacing:-1px}
+dialog{padding:24px;color:inherit;width:min(530px,94vw);max-height:90dvh;box-shadow:0 20px 70px #0b261d26}
+dialog.wide{width:min(840px,96vw)}
+dialog::backdrop{background:#102d2859;backdrop-filter:blur(3px)}
+dialog>.spread{margin-bottom:20px}
+dialog .sheet{max-height:46vh}
+#notice:not(:empty){position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#183b34;color:white;padding:12px 18px;border-radius:12px;z-index:10;max-width:90vw}
+.error{overflow-wrap:anywhere;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:850px){
+.shell,.gate{display:block}aside{padding:12px;gap:12px;position:relative}
+.profile{position:absolute;right:10px;top:10px;border:0;padding:0}
+.profile div{display:none}nav{display:flex;overflow:auto}
+.content{padding:18px 12px;gap:14px}.cover{padding:22px;background-size:auto 160px;background-position:right bottom;min-height:155px}
+.cover h1,.cover p{display:none}.cover .brand{background:#d8ebdf;padding:6px;border-radius:10px}
+.access{padding:32px 20px}.card{padding:16px}.grid .pin{font-size:13px;padding:7px}.toolbar>*{flex:auto}
+}
+@media(max-width:480px){.pair{grid-template-columns:1fr}.sheet{max-height:60vh}dialog{padding:14px}.access>div{width:calc(100vw - 44px)}}
