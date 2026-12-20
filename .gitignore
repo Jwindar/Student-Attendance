@@ -8,3 +8,10 @@ test-results/
 playwright-report/
 *.sqlite*
 coverage/
+
+!.dev.vars.example
+*.rollbook
+*.csv
+*.xlsx
+*.db
+backups/
