@@ -49,6 +49,18 @@ export async function terms(req:Request,env:Env,path:string){
  const batch:D1PreparedStatement[]=[accessGuard(db,actor)]
  if(after.active && !before?.active){
    const old=await first<Term>(db,'SELECT * FROM terms WHERE active=1')
+   // Compare the selection the admin saw, then guard that snapshot in the batch.
+   if(action==='activate'||input.expectedActive!==undefined){
+     const expected=input.expectedActive
+     if(expected===null){
+       if(old) error(409,'Active term changed')
+     }else{
+       if(!expected||typeof expected!=='object'||!('id' in expected)||typeof expected.id!=='string'||!expected.id||
+          !('version' in expected)||typeof expected.version!=='number'||!Number.isSafeInteger(expected.version)||expected.version<1)
+         error(422,'Provide the expected active term or null')
+       if(!old||expected.id!==old.id||expected.version!==old.version) error(409,'Active term changed')
+     }
+   }
    if(old){
      changes.push({kind:'term',id:old.id,before:old,after:{...old,active:0,version:old.version+1}})
      batch.push(guard(db,'EXISTS(SELECT 1 FROM terms WHERE id=? AND version=? AND active=1)',old.id,old.version),
