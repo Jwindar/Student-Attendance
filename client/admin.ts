@@ -31,13 +31,17 @@ actions.account=id=>{
 pages.terms=v=>{
  v.innerHTML=title('Semesters','Each term has independent attendance and collections.',btn('＋ New semester','newTerm','primary'))+
  (s.terms.length?s.terms.map((t:any)=>`<article class="card spread"><div><h2>${esc(t.year)} · ${esc(t.semester)}</h2><p>${esc(t.state)} ${t.active?' · Active semester':''}</p></div>
- <div class="row">${[...(!t.active?['activate']:[]),...(t.state==='archived'?['unarchive']:t.state==='locked'?['unlock','archive']:['lock','archive'])].map(action=>btn(action[0].toUpperCase()+action.slice(1),'term:'+t.id,'','data-action="'+action+'"')).join('')}${btn('Open sheet','choose:'+t.id)}</div></article>`).join(''):empty('Create your first semester','Start with an empty sheet, then add your roster.'))
+ <div class="row">${[...(!t.active&&t.state!=='archived'?['activate']:[]),...(t.state==='archived'?['unarchive']:t.state==='locked'?['unlock','archive']:['lock','archive'])].map(action=>btn(action[0].toUpperCase()+action.slice(1),'term:'+t.id,'','data-action="'+action+'"')).join('')}${btn('Open sheet','choose:'+t.id)}</div></article>`).join(''):empty('Create your first semester','Start with an empty sheet, then add your roster.'))
 }
 actions.choose=id=>{s.term=s.terms.find((t:any)=>t.id===id);s.page='sheet';return s.render()}
+function expectedActive(){
+ const current=s.terms.find((t:any)=>t.active)
+ return current?{id:current.id,version:current.version}:null
+}
 actions.term=(id,b)=>{
  const t=s.terms.find((t:any)=>t.id===id)
  form(b.textContent+' semester',`<p>${esc(t.year)} · ${esc(t.semester)}</p>`+field('reason','Reason'), 'Confirm',async d=>{
- await api('/terms/'+id+'/state',{...d,action:b.dataset.action,version:t.version})
+ await api('/terms/'+id+'/state',{...d,action:b.dataset.action,version:t.version,expectedActive:expectedActive()})
  if(b.dataset.action==='activate')s.term=t
  await saved()
  })
@@ -47,6 +51,6 @@ export function termFields(){
  return field('year','Academic year',year+'-'+(year+1))+select('semester','Semester',['First Semester','Second Semester','Summer'])+check('active','Set as active semester',true)
 }
 actions.newTerm=()=>form('New semester',termFields()+(s.terms.length?btn('Copy a previous semester…','rollover'):'')+'<p>Public sharing starts disabled.</p>','Create empty semester',async d=>{
- const result=await api('/terms',{...d,active:!!d.active})
+ const result=await api('/terms',{...d,active:!!d.active,expectedActive:expectedActive()})
  s.term={id:result.id};s.page='sheet';await saved('Semester created')
 })

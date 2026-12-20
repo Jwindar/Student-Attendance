@@ -1,5 +1,10 @@
 import './admin'
 import './sheet'
+import './finance'
+import './sharing'
+import './imports'
+import './backup'
+import './history'
 import {actions,api,app,bind,brand,btn,check,el,empty,esc,field,form,modal,notify,options,select,shell,submit,table,title,warn} from './ui'
 import {state as s,groups,can,admin,pages,refresh} from './state'
 

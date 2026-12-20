@@ -3,5 +3,5 @@ import {fileURLToPath} from 'node:url'
 
 export default defineConfig({
   resolve:{alias:{'cloudflare:test':fileURLToPath(new URL('./core/tests/local.ts',import.meta.url))}},
-  test:{include:['**/*.test.ts'],fileParallelism:false,testTimeout:60000}
+  test:{pool:'threads',include:['**/*.test.ts'],fileParallelism:false,testTimeout:60000}
 })
