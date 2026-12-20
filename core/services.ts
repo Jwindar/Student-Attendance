@@ -15,8 +15,12 @@ export function first<T>(db:D1Database,query:string,...args:unknown[]) {
 export async function all<T>(db:D1Database,query:string,...args:unknown[]) {
   return (await sql(db,query,...args).all<T>()).results
 }
-export function guard(db:D1Database,condition:string,...args:unknown[]) {
-  return sql(db,'INSERT INTO preconditions SELECT 0 WHERE NOT COALESCE(('+condition+'),0)',...args)
+type Guard = D1PreparedStatement & { readonly __guard: unique symbol }
+const guards = new WeakSet<D1PreparedStatement>()
+export function guard(db:D1Database,condition:string,...args:unknown[]):Guard {
+  const statement=sql(db,'INSERT INTO preconditions SELECT 0 WHERE NOT COALESCE(('+condition+'),0)',...args)
+  guards.add(statement)
+  return statement as Guard
 }
 
 function json(value:unknown) {
@@ -27,10 +31,20 @@ export async function digest(value:unknown) {
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json(value)))
   return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
 }
-function audit(value:unknown) {
-  return JSON.stringify(value,(key,v)=>/password|secret|token|credential|privateCode|lookupCode|rawImport|digest|hash|salt/i.test(key)
-    ? undefined : v) ?? 'null'
+// Only domain fields belong in history. Never serialize arbitrary payload keys.
+const auditFields=new Set([
+  'id','name','v','version','settings','active','status','role','group','year','officer',
+  'personId','termId','dayId','checkpointId','groupId','semester','academicYear','studentNumber',
+  'date','am','pm','checked','locked','mode','kind','count','amount','amountCents','balance',
+  'component','reference','reason','permission','enabled','revisionId','receiptId','action'
+])
+function project(value:unknown):unknown {
+  if(Array.isArray(value)) return value.map(project)
+  if(!value || typeof value!=='object') return value
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key])=>auditFields.has(key)).map(([key,v])=>[key,project(v)]))
 }
+function audit(value:unknown) { return JSON.stringify(project(value)) ?? 'null' }
 
 type RequestInfo={actor:string,scope:string,key:string,payload:unknown}
 type Receipt={id:string,version:number,revisionId:string}
@@ -88,9 +102,11 @@ export async function stage(db:D1Database,operation:Operation,part:number,data:u
 }
 
 // Include in record() with the feature's resource version and access checks.
-export function publish(db:D1Database,operation:Operation,revisionId:string) {
+export function publish(db:D1Database,operation:Operation,revisionId:string,versionGuard:Guard,...more:Guard[]) {
+  if(![versionGuard,...more].every(g=>guards.has(g))) error(422,'Resource version check required')
   const {op,actor,scope,manifest}=operation
   return [
+    versionGuard,...more,
     guard(db,`EXISTS(SELECT 1 FROM operations o JOIN revisions r ON r.actor=o.actor AND r.scope=o.scope
       WHERE r.revision_id=? AND o.op=? AND o.actor=? AND o.scope=? AND o.manifest=? AND o.published IS NULL
       AND json_array_length(o.manifest)>0 AND NOT EXISTS (
