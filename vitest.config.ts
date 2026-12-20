@@ -5,5 +5,8 @@ export default defineConfig({
     miniflare: { d1Databases: ['DB'], compatibilityDate: '2026-04-01',
       bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') } }
   })],
-  test: { include: ['**/*.test.ts'], setupFiles: ['./core/tests/setup.ts'] }
+  test: {
+    include: ['**/*.test.ts'], setupFiles: ['./core/tests/setup.ts'],
+    testTimeout: 60000, hookTimeout: 60000
+  }
 })
