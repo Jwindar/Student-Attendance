@@ -47,9 +47,9 @@ pages.sheet=async v=>{
  const open=data.days.filter((d:any)=>['open','reopened'].includes(d.state))
  const tick=++live
  v.innerHTML=`<div class="page-head"><div class="title-inline"><h1>Attendance</h1><small>${data.rows.length} students · ${data.days.length}${data.days.length===1?' event day':' event days'}</small></div><div class="row">${(admin()?btn('＋ Event','day'):'')+(can('roster')?btn('Manage roster','page:roster'):'')+(can('import')&&open.length?btn('Import CSV','chooseCsv','primary'):'')}</div></div>`+bar+
- '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Event">'+options([['','All events'],...data.days.map((d:any)=>[d.id,d.title+' · '+d.date])])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Fines update after finalization. '+(editable?'Click a cell to select, press Space to check/uncheck. Long-press, right-click or press Shift + F10 to excuse.':'Read-only sheet.')+'</small>'
+ '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Event">'+options([['','All events'],...data.days.map((d:any)=>[d.id,d.title+' · '+d.date])])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Fines update after finalization. '+(editable?'Click a cell to select, press Space to check/uncheck. Right-click to excuse.':'Read-only sheet.')+'</small>'
  const matrix=el('#matrix')
- let selectedRow:string|undefined,selectedCell:string|undefined,focusAfterSave=false
+ let selectedRow:string|undefined,selectedCell:string|undefined
  function selectCell(td:HTMLElement|null,focusTarget=true){
   matrix.querySelectorAll('td.selected').forEach(x=>x.classList.remove('selected'))
   matrix.querySelectorAll('tr.selected-row').forEach(x=>x.classList.remove('selected-row'))
@@ -78,8 +78,7 @@ pages.sheet=async v=>{
  }
  function draw(){
  const old=el('.sheet',matrix),active=document.activeElement as HTMLElement|null
- const hadFocus=!!active&&(matrix.contains(active)||(focusAfterSave&&active===document.body))
- focusAfterSave=false
+ const hadFocus=!!active&&matrix.contains(active)
  const idx=active?.closest('tr')?.dataset.row??selectedRow,c=active?.closest('td')?.dataset.cell??selectedCell
  matrix.innerHTML=grid(data,editable,focus);filter()
  const box=el('.sheet',matrix)
@@ -156,7 +155,7 @@ pages.sheet=async v=>{
  async function flush(){
   if(flushing)return
   flushing=true
-  const sync=el('#sync')
+  const setSync=(msg:string)=>{if(v.isConnected)el('#sync').textContent=msg}
   try{
    while(queued.size>0){
     const first=queued.values().next().value!
@@ -174,13 +173,11 @@ pages.sheet=async v=>{
      version:confirmed.get(item.person+':'+item.checkpoint)?.version??0
     }))
     if(!checks.length)continue
-    sync.textContent='Saving…'
+    setSync('Saving…')
     const result=await api('/days/'+day.id+'/checks',{checks},'POST',crypto.randomUUID())
-    if(!v.isConnected)return
     if(result.revisionId){
      s.undo=result.revisionId
-     const undo=el<HTMLButtonElement>('#undoLast',v)
-     if(undo)undo.hidden=false
+     if(v.isConnected){const undo=el<HTMLButtonElement>('#undoLast',v);if(undo)undo.hidden=false}
     }
     const sent=new Map(checks.map(c=>[c.person+':'+c.checkpoint,c]))
     for(const {person,checkpoint,version} of result.versions||[]){
@@ -190,17 +187,21 @@ pages.sheet=async v=>{
      if(row?.cells[checkpoint])row.cells[checkpoint].version=version
     }
    }
-   sync.textContent='Saved'
-   const updated=await api(path+'?since='+data.revision)
+   if(queued.size===0)setSync('Saved')
    if(v.isConnected&&queued.size===0){
-    const remoteChanged=hasRemoteDiff(updated)
-    merge(updated)
-    syncConfirmed()
-    if(needsDraw||remoteChanged)draw()
-    needsDraw=false
+    try{
+     const updated=await api(path+'?since='+data.revision)
+     if(v.isConnected&&queued.size===0){
+      const remoteChanged=hasRemoteDiff(updated)
+      merge(updated)
+      syncConfirmed()
+      if(needsDraw||remoteChanged)draw()
+      needsDraw=false
+     }
+    }catch{}
    }
   }catch(e:any){
-   sync.textContent='Review required'
+   setSync('Review required')
    queued.clear();needsDraw=false
    if(!v.isConnected)return
    try{merge(await api(path));syncConfirmed();draw()}catch{}
@@ -208,7 +209,7 @@ pages.sheet=async v=>{
    else show('Save not confirmed','<p>'+esc(e.message)+'</p>'+btn('Reload','refresh'))
   }finally{
    flushing=false
-   if(queued.size>0&&v.isConnected)void flush()
+   if(queued.size>0)void flush()
   }
  }
  matrix.onchange=e=>{
@@ -232,9 +233,7 @@ pages.sheet=async v=>{
   const td=(e.target as HTMLElement).closest<HTMLElement>('tbody td')
   if(td)selectCell(td,false)
  })
- let press:number,longPressed=false,startX=0,startY=0
  matrix.onclick=e=>{
-  if(longPressed){e.preventDefault();e.stopPropagation();longPressed=false;return}
   const target=e.target as HTMLElement
   const td=target.closest<HTMLElement>('tbody td')
   if(!td)return
@@ -242,34 +241,16 @@ pages.sheet=async v=>{
   selectCell(td,true)
  }
  matrix.oncontextmenu=e=>{
-  if(!editable)return
+  if(!editable||e.button!==2)return
   const td=(e.target as HTMLElement).closest<HTMLElement>('td[data-cell]')
   if(!td)return
   e.preventDefault()
   selectCell(td,false)
   exception(td)
  }
- matrix.onpointerdown=e=>{
-  longPressed=false
-  if(!editable||(e.pointerType!=='touch'&&e.button!==0))return
-  const td=(e.target as HTMLElement).closest<HTMLElement>('td[data-cell]')
-  if(!td)return
-  startX=e.clientX;startY=e.clientY
-  clearTimeout(press)
-  press=window.setTimeout(()=>{longPressed=true;selectCell(td,false);exception(td)},600)
- }
- matrix.onpointermove=e=>{
-  if(Math.hypot(e.clientX-startX,e.clientY-startY)>8)clearTimeout(press)
- }
- matrix.onpointerup=matrix.onpointercancel=()=>clearTimeout(press)
  matrix.onkeydown=e=>{
   const target=e.target as HTMLElement
   const td=target.closest<HTMLTableCellElement>('td[data-cell]')
-  if(e.key==='F10'&&e.shiftKey){
-   e.preventDefault()
-   if(td){selectCell(td,false);exception(td)}
-   return
-  }
   if(e.key===' '){
    if(target instanceof HTMLInputElement)return
    if(!td)return

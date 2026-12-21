@@ -74,15 +74,17 @@ export async function preview(db:D1Database,a:Actor,d:Day,input:unknown,key:stri
  return {token,rows,count:targets.length}
 }
 
-const ownership=` FROM changes h JOIN people p ON p.id=h.after_json->>'$.personId'
- JOIN memberships m ON m.person_id=p.id AND m.term_id=h.after_json->>'$.termId'
- JOIN eligibility e ON e.person_id=p.id AND e.day_id=h.after_json->>'$.dayId'
- JOIN checkpoints k ON k.id=h.after_json->>'$.checkpointId'
+const ownership=` FROM changes h LEFT JOIN people p ON p.id=h.after_json->>'$.personId'
+ LEFT JOIN memberships m ON m.person_id=h.after_json->>'$.personId' AND m.term_id=h.after_json->>'$.termId'
+ LEFT JOIN eligibility e ON e.person_id=h.after_json->>'$.personId' AND e.day_id=h.after_json->>'$.dayId'
+ LEFT JOIN checkpoints k ON k.id=h.after_json->>'$.checkpointId'
  LEFT JOIN cells c ON c.eligibility_id=e.id AND c.checkpoint_id=k.id
  WHERE h.kind='cell' AND h.revision_id=`
 async function batchCells(db:D1Database,a:Actor,id:string){
- const rows=await all<Entry>(db,`SELECT p.id person,p.number,m.group_id current,e.group_id frozen,
- e.active,k.id checkpoint,k.kind,c.version,c.revision_id owner`+ownership+'?',id)
+ const rows=await all<Entry>(db,`SELECT coalesce(p.id,h.after_json->>'$.personId') person,coalesce(p.number,h.after_json->>'$.personId') number,
+ coalesce(m.group_id,h.after_json->>'$.groupId') current,coalesce(e.group_id,h.after_json->>'$.groupId') frozen,
+ coalesce(e.active,0) active,coalesce(k.id,h.after_json->>'$.checkpointId') checkpoint,
+ coalesce(k.kind,'') kind,coalesce(c.version,0) version,c.revision_id owner`+ownership+'?',id)
  if(rows.some(r=>!allowed(a,r))) error(403,'Batch unavailable')
  return rows
 }
@@ -135,7 +137,7 @@ export async function batches(db:D1Database,a:Actor,d:Day){
    JOIN accounts a ON a.id=r.actor LEFT JOIN import_undos u ON u.batch=r.revision_id
    WHERE r.resource_id=? AND r.scope=? AND (?='admin' OR r.actor=?)
    AND (?='[]' OR NOT EXISTS(SELECT 1`+ownership+`r.revision_id
-   AND (m.group_id NOT IN (SELECT value FROM json_each(?)) OR e.group_id NOT IN (SELECT value FROM json_each(?)))))
+   AND (coalesce(m.group_id,h.after_json->>'$.groupId') NOT IN (SELECT value FROM json_each(?)) OR coalesce(e.group_id,h.after_json->>'$.groupId') NOT IN (SELECT value FROM json_each(?)))))
    GROUP BY r.revision_id ORDER BY r.seq DESC LIMIT 50`,d.id,'sheet:'+d.term_id,a.role,a.id,groups,groups,groups)
  return {batches:batches.map(b=>({...b,undone:!!b.undone}))}
 }

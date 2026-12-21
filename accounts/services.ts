@@ -21,16 +21,11 @@ export function admin(actor:Actor) {
 export function accessGuard(db:D1Database,actor:Actor) {
   return guard(db,'EXISTS(SELECT 1 FROM accounts WHERE id=? AND active=1 AND version=?)',actor.id,actor.version)
 }
-export function csrf(req:Request){
-  if(req.method!=='GET' && req.headers.get('Origin')!==new URL(req.url).origin)
-    error(403,'Same-origin request required')
-}
 export function sessionKey(req:Request) {
   const token=req.headers.get('Cookie')?.match(/(?:^|;\s*)__Host-session=([^;]+)/)?.[1]
   return token?digest(token):null
 }
 export async function current(req:Request,{DB}:Env) {
-  csrf(req)
   const key=await sessionKey(req)
   if(!key) return null
   const row=await first<Row>(DB,`SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.account
@@ -69,13 +64,14 @@ export function response(actor:Actor|null,token=''){
     'Set-Cookie':'__Host-session='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(token?28800:0)
   }})
 }
-export async function signIn(db:D1Database,actor:Actor) {
+export async function signIn(req:Request,db:D1Database,actor:Actor) {
   const token=crypto.randomUUID()+crypto.randomUUID()
   await db.batch([
     accessGuard(db,actor),
     sql(db,'DELETE FROM sessions WHERE expires<=?',Date.now()),
     sql(db,'INSERT INTO sessions VALUES (?,?,?)',await digest(token),actor.id,Date.now()+28800000),
-    sql(db,'DELETE FROM login_attempts WHERE bucket=?',await digest('login:'+actor.login))
+    sql(db,'DELETE FROM login_attempts WHERE bucket=?',await digest('login:'+actor.login)),
+    sql(db,'UPDATE login_attempts SET attempts=max(0,attempts-1) WHERE bucket=?',await digest('ip:'+req.headers.get('CF-Connecting-IP')))
   ])
   return response(actor,token)
 }

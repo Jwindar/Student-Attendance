@@ -13,10 +13,11 @@ it('test_public_scope',async()=>{
  expect((await (await fixture('officer')).call(path)).status).toBe(403)
  const sheet=(await call(path,{mode:'sheet',payments:false})).body
  const lookup=(await call(path,{mode:'lookup',payments:true})).body
- expect((await call(path)).body.shares).toEqual(expect.arrayContaining([
+ expect((await call(path)).body).toEqual({shares:expect.arrayContaining([
   expect.objectContaining({id:sheet.id,mode:'sheet',url:sheet.url}),
   expect.objectContaining({id:lookup.id,mode:'lookup',url:lookup.url})
- ]))
+ ])})
+ expect((await call('/terms/t/people/p/code',{version:0})).status).toBe(404)
  await db.prepare("UPDATE terms SET active=0").run()
  await db.prepare("UPDATE terms SET active=1 WHERE id='other'").run()
  const person={name:'Jo Lee',group:'2',checks:[],fines:0}
@@ -25,14 +26,17 @@ it('test_public_scope',async()=>{
  expect(result).toEqual((await call(path+'/preview?mode=sheet&payments=0')).body)
  expect((await call(sheet.url+'?term=other')).status).toBe(404)
  expect((await call(lookup.url)).body).toEqual({mode:'lookup',term:result.term})
- const find=(number:string)=>call(lookup.url+'/lookup',{number})
+ const find=(number:string,surname:string)=>call(lookup.url+'/lookup',{number,surname})
  const preview=(await call(path+'/preview?mode=lookup&payments=1')).body
  expect(preview).toEqual({mode:'lookup',term:result.term,headers:[],rows:[{...person,paid:0,due:0}]})
- expect((await find('007')).body).toEqual(preview)
+ expect((await find('007','Lee')).body).toEqual(preview)
+ expect((await find('007',' lee ')).body).toEqual(preview)
  expect((await call('/terms/other/shares/'+sheet.id+'/rotate',{})).status).toBe(404)
- expect((await find('008')).status).toBe(404)
- for(let n=0;n<8;n++)expect((await find('bad')).status).toBe(404)
- expect((await find('bad')).status).toBe(429)
+ expect((await find('007','Wrong')).status).toBe(404)
+ expect((await find('008','Yu')).status).toBe(404)
+ for(let n=0;n<10;n++)expect((await find('bad','Nope')).status).toBe(404)
+ expect((await find('bad','Nope')).status).toBe(429)
+ expect((await find('007','Lee')).status).toBe(200)
  const replacement=(await call(path+'/'+sheet.id+'/rotate',{})).body
  expect((await call(sheet.url)).status).toBe(404)
  expect((await call(replacement.url)).body).toEqual(result)

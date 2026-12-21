@@ -1,12 +1,11 @@
 import {rollover} from './rollover'
 import type {Env,Change} from '../core/models'
 import {all,error,first,guard,record,replay,sql} from '../core/services'
-import {accessGuard,admin,authorize,csrf,user} from '../accounts/services'
+import {accessGuard,admin,authorize,user} from '../accounts/services'
 import type {Term} from './models'
 import {label,term} from './services'
 
 export async function terms(req:Request,env:Env,path:string){
- csrf(req)
  const actor=await user(req,env)
  const db=env.DB
  if(path==='/terms' && req.method==='GET'){

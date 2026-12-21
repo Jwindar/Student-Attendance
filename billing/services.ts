@@ -4,12 +4,6 @@ import {writeGuard} from '../terms/services'
 import type {Day} from '../events/models'
 import type {GroupSummary,Preview} from './models'
 
-export async function assess(db:D1Database,id:string,person:string){
- const rows=await all<{component:string,amount:number}>(db,`SELECT component,amount
-   FROM assessment_targets WHERE day_id=? AND person_id=? AND amount>0`,id,person)
- return Object.fromEntries(rows.map(r=>[r.component,r.amount]))
-}
-
 // Cells are never removed and each edit increments its version, including undo.
 // The day version separately protects rates, eligibility and previous postings.
 const stamp='(SELECT coalesce(sum(version),0) FROM cells WHERE day_id=?)'

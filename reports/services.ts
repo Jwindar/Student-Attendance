@@ -67,10 +67,11 @@ WHERE (?='[]' OR coalesce(m.group_id,a.fallback) IN (SELECT value FROM json_each
 ORDER BY summaryOnly,"group",name,id`
 
 export async function summary(db:D1Database,termId:string,allowedGroups:string[]=[],group?:string){
- if(allowedGroups.length&&(!group||!allowedGroups.includes(group))) error(403,'Group required')
+ const restricted=allowedGroups.length>0&&allowedGroups.length<groups.length
+ if(restricted&&(!group||!allowedGroups.includes(group))) error(403,'Group required')
  if(group!==undefined&&!groups.includes(group)) error(422,'Invalid group')
  await term(db,termId)
- const scope=JSON.stringify(allowedGroups),filter=group??''
+ const scope=JSON.stringify(restricted?allowedGroups:[]),filter=group??''
  const data=await all<Omit<Person,'summaryOnly'>&{summaryOnly:number}>(db,statement,
    termId,termId,termId,termId,termId,scope,scope,termId,termId,scope,scope,filter,filter)
  const rows=data.map(row=>({...row,summaryOnly:!!row.summaryOnly}))

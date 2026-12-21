@@ -1,11 +1,10 @@
-import {admin,authorize,csrf,user} from '../accounts/services'
+import {admin,authorize,user} from '../accounts/services'
 import type {Env} from '../core/models'
 import {error} from '../core/services'
 import {label,object} from '../events/services'
 import {timeline,apply,preview} from './services'
 
 export async function history(req:Request,env:Env,path:string){
- csrf(req)
  const actor=await user(req,env)
  const [,resource,id,action,group,,cell]=path.split('/')
  const undo=action==='undo'

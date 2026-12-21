@@ -9,7 +9,7 @@ const columns=['opening','charges','adjustments','paid','transferred','credit','
 const amounts=(p:any)=>columns.map(k=>money(p[k]))
 let filter=''
 pages.summary=async v=>{
- const scope=s.user.groups.length?visible():[['','Department'],...groups]
+ const scope=s.user.groups.length&&s.user.groups.length<groups.length?visible():[['','Department'],...groups]
  if(!scope.some((g:string[])=>g[0]===filter))filter=scope[0][0]
  const query=filter?'?group='+filter:''
  const {rows,totals,groups:subtotals}=await api(base()+'/summary'+query)

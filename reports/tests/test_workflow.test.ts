@@ -50,6 +50,8 @@ it('test_reconcile',async()=>{
  expect((await limited.call(root+'/summary?group=3')).body.totals.due).toBe(0)
  const old=await fixture('treasurer',['officers'])
  expect((await old.call(root+'/summary?group=officers')).body.rows).toEqual([])
+ const full=await fixture('treasurer',['1','2','3','4','officers'])
+ expect((await full.call(root+'/summary')).status).toBe(200)
 })
 
 it('exports only enabled attendance columns, with paginated rows and a final total',async()=>{

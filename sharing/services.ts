@@ -1,5 +1,6 @@
 import {all,digest,error,first,sql} from '../core/services'
 import {term} from '../terms/services'
+import {clean} from '../rosters/names'
 import type {Share} from './models'
 
 function unavailable():never {error(404,'Shared result unavailable')}
@@ -51,18 +52,21 @@ export async function publicView(req:Request,db:D1Database,token:string,lookup:b
  const {term_id:t,mode,payments}=share
  let person:string|undefined
  if(lookup){
-  const now=Date.now()
-  await sql(db,'DELETE FROM lookup_limits WHERE expires<=?',now).run()
-  const bucket=await digest([share.id,req.headers.get('CF-Connecting-IP')])
-  const limit=await first<{attempts:number}>(db,`INSERT INTO lookup_limits VALUES (?,?,1)
-   ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,bucket,now+60000)
-  if(!limit||limit.attempts>10)error(429,'Too many attempts. Retry in a minute.')
   const data=await req.json<Record<string,unknown>>().catch(unavailable)
   const number=typeof data?.number==='string'?data.number.trim():''
-  if(!number||number.length>128)unavailable()
-  person=(await first<{person_id:string}>(db,`SELECT m.person_id FROM people p JOIN memberships m ON m.person_id=p.id
-   WHERE m.term_id=? AND p.number=?`,t,number))?.person_id
-  if(!person)unavailable()
+  const surname=typeof data?.surname==='string'?clean(data.surname):''
+  if(!number||number.length>128||!surname||surname.length>128)unavailable()
+  const now=Date.now(),ip=req.headers.get('CF-Connecting-IP')
+  await sql(db,'DELETE FROM lookup_limits WHERE expires<=?',now).run()
+  for(const [key,max] of [[[share.id,ip,number],10],[[share.id,ip],100]] as const){
+   const limit=await first<{attempts:number}>(db,`INSERT INTO lookup_limits VALUES (?,?,1)
+    ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,await digest(key),now+60000)
+   if(!limit||limit.attempts>max)error(429,'Too many attempts. Retry in a minute.')
+  }
+  const match=await first<{person_id:string,surname:string}>(db,`SELECT m.person_id,p.surname FROM people p JOIN memberships m ON m.person_id=p.id
+   WHERE m.term_id=? AND p.number=?`,t,number)
+  if(!match||clean(match.surname).toLowerCase()!==surname.toLowerCase())unavailable()
+  person=match.person_id
  }
  return projection(db,t,mode,!!payments,person)
 }

@@ -45,8 +45,9 @@ export function report(name:string,rows:Row[],format:string){
  const size=8
  let html=''
  for(let i=1;i<rows[0].length;i+=size){
- const section=rows.map(row=>[row[0],...row.slice(i,i+size)].map(v=>typeof v==='number'?'₱'+v.toLocaleString('en-PH',{minimumFractionDigits:2}):esc(v)))
- html+='<article><h2>'+esc(name)+'</h2>'+table(section[0],section.slice(1))+'</article>'
+ const head=[rows[0][0],...rows[0].slice(i,i+size)].map(String)
+ const body=rows.slice(1).map(row=>[row[0],...row.slice(i,i+size)].map(v=>typeof v==='number'?'₱'+v.toLocaleString('en-PH',{minimumFractionDigits:2}):esc(v)))
+ html+='<article><h2>'+esc(name)+'</h2>'+table(head,body)+'</article>'
  }
  view.document.body.innerHTML='<style>@page{size:landscape;margin:12mm}body{font:11px system-ui}table{width:100%;border-collapse:collapse}td,th{padding:6px;border:1px solid #bbb;text-align:left}thead{display:table-header-group}article+article{break-before:page}tr{break-inside:avoid}</style>'+html
  view.print()

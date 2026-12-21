@@ -14,10 +14,11 @@ actions.account=id=>{
  select('role','Role',roles,a.role)+check('active','Account enabled',a.active)+
  '<section id="scope" class="stack"><h3>Access</h3><div class="pair" id="perms"></div><h3>Assigned groups</h3><p>Select at least one group. Select every group for department access.</p><div class="pair">'+
  groups.map(([g,label])=>check('group_'+g,label,a.groups.includes(g)||!!id&&!a.groups.length)).join('')+'</div></section>',id?'Save changes':'Create account',async d=>{
+ const chosen=groups.map(g=>g[0]).filter(g=>d['group_'+g])
  const data={name:d.name,login:d.login,password:d.password||undefined,active:!!d.active,role:d.role,version:a.version,
- groups:d.role==='admin'?[]:groups.map(g=>g[0]).filter(g=>d['group_'+g]),
+ groups:d.role==='admin'||chosen.length===groups.length?[]:chosen,
  permissions:d.role==='admin'?accounts.actions:accounts.actions.filter((p:string)=>d['perm_'+p])}
- if(data.role!=='admin'&&!data.groups.length)throw Error('Choose assigned groups.')
+ if(data.role!=='admin'&&!chosen.length)throw Error('Choose assigned groups.')
  await api('/accounts'+(id?'/'+id:''),data,id?'PATCH':'POST');await saved()
  })
  const role=el<HTMLSelectElement>('[name=role]',modal)

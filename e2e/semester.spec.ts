@@ -165,6 +165,7 @@ test('full semester from setup through checks, collections, sharing, mixed gradu
  await expect(page.getByRole('button',{name:'Copy link'})).toHaveCount(1)
  await reader.goto(privateLink)
  await reader.locator('[name=number]').fill('0017')
+ await reader.locator('[name=surname]').fill('Sample')
  await reader.getByRole('button',{name:'View my attendance'}).click()
  await expect(reader.locator('tbody')).toContainText('₱15')
  await expect(reader.locator('tbody')).not.toContainText('0017')
@@ -372,8 +373,10 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await expect(page.locator('.grid tbody tr').first().locator('input[type=checkbox]').nth(0)).toBeChecked()
  await expect(page.locator('.grid tbody tr').first().locator('input[type=checkbox]').nth(1)).toBeChecked()
 
- // Press Shift+F10 to open excuse dialog
+ // Shift+F10 no longer opens excuse dialog; right-click still does
  await page.keyboard.press('Shift+F10')
+ await expect(page.locator('dialog')).not.toBeVisible()
+ await td.click({button:'right'})
  await expect(page.locator('dialog')).toContainText('Excuse attendance')
  await click('Close')
 

@@ -1,6 +1,6 @@
 import type {Env} from '../core/models'
 import {all,error,first,guard,record,replay,sql} from '../core/services'
-import {accessGuard,admin,authorize,csrf,user} from '../accounts/services'
+import {accessGuard,admin,authorize,user} from '../accounts/services'
 import {term,writable,writeGuard} from '../terms/services'
 import type {Enrollment,Member} from './models'
 import {assignment,display,preview} from './services'
@@ -10,7 +10,6 @@ const members=`SELECT p.id,p.number,m.name,p.surname,p.given,p.middle,m.year,m.g
  FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.term_id=?`
 
 export async function roster(req:Request,env:Env,path:string){
- csrf(req)
  const actor=await user(req,env),db=env.DB
  const [, ,termId,,target]=path.split('/')
  authorize(actor,'read')

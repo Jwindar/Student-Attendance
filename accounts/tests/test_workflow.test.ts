@@ -31,6 +31,7 @@ test('test_limited_officer',async()=>{
   expect((await call('accounts',officer,root.cookie,'POST','create')).body).toEqual(saved.body)
   const {cookie,body}=await call('sessions',{login:'0017',password})
   expect(body.user.login).toBe('0017')
+  expect(await env.DB.prepare('SELECT attempts FROM login_attempts').first('attempts')).toBe(0)
   const {authorize,user}=await import('../services')
   const actor=await user(request('session',undefined,cookie),bindings)
   authorize(actor,'check','1')

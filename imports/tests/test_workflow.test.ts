@@ -75,3 +75,19 @@ it('lists and undoes published imports after recovery without preview metadata',
  expect((await restored.call(undo,{reason:'wrong file'})).body).toMatchObject({restored:2,skipped:0})
  expect((await call(base)).body.batches).toMatchObject([{revisionId,count:2,undone:true}])
 })
+
+it('undoes an import batch even after one imported student is removed from the roster',async()=>{
+ const {db,call,base,confirm}=await setup()
+ const term=await db.prepare('SELECT id FROM terms LIMIT 1').first<string>('id')
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('q','02','C','D','C D')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'q',1,0,'C D')").bind(term).run()
+ const dayId=base.split('/')[2]
+ await db.prepare("INSERT INTO eligibility(id,term_id,day_id,person_id,group_id,officer,active) VALUES('e2',?,?,'q','1',0,1)").bind(term,dayId).run()
+ const p=(await call(base+'/preview',{rows:[{number:'01',timestamp:'2026-12-21 08:00'},{number:'02',timestamp:'2026-12-21 08:00'}]})).body
+ const {revisionId}=(await confirm(p.token)).body
+ expect((await call('/terms/'+term+'/roster/q',{version:1,reason:'Dropped'},'DELETE')).status).toBe(200)
+ expect((await call(base)).body.batches).toMatchObject([{revisionId,count:2,undone:false}])
+ const undo=await call('/imports/'+revisionId+'/undo',{reason:'Wrong file'})
+ expect(undo.status).toBe(200)
+ expect(undo.body).toMatchObject({restored:1,skipped:1})
+})

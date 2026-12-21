@@ -2,11 +2,6 @@ import {all,error,sql} from '../core/services'
 import type {Enrollment,Person} from './models'
 import {clean} from './names'
 
-export function promoted(member:{year:number,officer:number},options:{promote:boolean,retainOfficers:boolean,graduate?:boolean}){
- if(options.promote && member.year===4 && options.graduate) return null
- return {year:Math.min(4,member.year+Number(options.promote)),officer:options.retainOfficers?member.officer:0}
-}
-
 export function assignment(group:unknown,value:unknown){
  if(typeof group!=='string' || !/^(1|2|3|4|officers)$/.test(group)) error(422,'Unknown group')
  if((typeof value!=='string'&&typeof value!=='number')|| !/^[1-4]$/.test(String(value)) ||

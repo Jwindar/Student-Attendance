@@ -64,7 +64,7 @@ pages.shares=async v=>{
  v.innerHTML=title('Sharing','Read-only links for '+s.term.year+' · '+s.term.semester,open?btn('＋ Create link','newShare','primary'):'')+
  '<div class="cards">'+['lookup','sheet'].map(mode=>{
  const row=shares.find((x:any)=>x.mode===mode&&x.active)
- return '<section class="card stack"><h2>'+label(mode)+'</h2><p>'+(row?'Sharing enabled · '+(row.payments?'Payments visible':'Payments hidden'):'Sharing disabled')+'</p><p>'+(mode==='sheet'?'Anyone with the link can view the entire semester.':'Each student enters their ID number to view their own attendance and fines.')+'</p><div class="row">'+(row?btn('Copy link','copyShare:'+row.id)+btn('Unshare','unshare:'+row.id,'danger')+(open?btn('Replace link','rotate:'+row.id):''):'')+'</div></section>'
+ return '<section class="card stack"><h2>'+label(mode)+'</h2><p>'+(row?'Sharing enabled · '+(row.payments?'Payments visible':'Payments hidden'):'Sharing disabled')+'</p><p>'+(mode==='sheet'?'Anyone with the link can view the entire semester.':'Each student enters their ID number and surname to view their own attendance and fines.')+'</p><div class="row">'+(row?btn('Copy link','copyShare:'+row.id)+btn('Unshare','unshare:'+row.id,'danger')+(open?btn('Replace link','rotate:'+row.id):''):'')+'</div></section>'
  }).join('')+'</div>'
 }
 actions.copyShare=async(id,button)=>{
@@ -140,6 +140,6 @@ pages.public=async()=>{
   publicGrid(result)+'</section>'
  }
  if(data.mode==='sheet')return display(data)
- app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form>'+field('number','Student ID number')+submit('View my attendance')+'</form>')
+ app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form>'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')
  bind(el('form'),async d=>display(await api(base+'/lookup',d)))
 }

@@ -37,13 +37,13 @@ pages.history=async v=>{
  const changes=current.changes||data.changes||[]
  const changed=new Set<string>(changes.map((x:any)=>x.person+':'+x.checkpoint))
  const rows=data.sheet.rows.filter((p:any)=>allRows||!changes.some((c:any)=>c.person)||changes.some((x:any)=>x.person===p.id))
- const side=grouped.map((r:any)=>`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(r.actor)}</strong><small>${r.count>1?r.count+' edits · ':''}${esc(r.source||r.action)} · ${esc(stamp(r.time))}</small>${r.current?'<small>Current version</small>':''}</button>`).join('')
+ const side=grouped.map((r:any)=>`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(r.actor)}</strong><small>${r.count>1?r.count+' saves (latest) · ':''}${esc(r.source||r.action)} · ${esc(stamp(r.time))}</small>${r.current?'<small>Current version</small>':''}</button>`).join('')
  const canRestore=admin()&&!current.current&&s.term.state==='open'
  const nav=btn('Previous','prev')+btn('Next','next')+btn(allRows?'Changed rows':'All rows','toggleRows')
  v.insertAdjacentHTML('beforeend',`<div class="history"><div class="stack" style="align-content:start;min-width:0"><div class="spread"><h3>${esc(stamp(current.time))}</h3>${canRestore?btn('Restore this version','restore:'+current.id,'primary'):''}</div>
  <div class="row">${nav}<small>${data.sheet.rows.length-rows.length} unchanged rows hidden</small></div>
  ${grid({...data.sheet,rows},false,'',changed)}
- <details><summary>Edits (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
+ <details><summary>${current.count>1?'Latest save edits':'Edits'} (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
  </div><section class="card stack timeline"><input id="filterHistory" type="search" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
  const update=()=>pages.history(v)
  actions.newer=()=>{cursors.pop();selected='';return update()}

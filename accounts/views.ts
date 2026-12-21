@@ -1,7 +1,7 @@
 import type { Env } from '../core/models'
 import { all,digest,error,first,guard,record,replay,sql } from '../core/services'
 import { actions,defaults,type Actor,type Row } from './models'
-import { accessGuard,admin,csrf,current,derive,equal,profile,response,sessionKey,signIn,throttle,user } from './services'
+import { accessGuard,admin,current,derive,equal,profile,response,sessionKey,signIn,throttle,user } from './services'
 
 function loginId(value:unknown){
   if(typeof value!=='string' || !/^[A-Za-z0-9-]{1,64}$/.test(value)) error(422,'Invalid ID number')
@@ -17,7 +17,6 @@ async function body(req:Request){
   return input
 }
 export async function accounts(req:Request,env:Env,path:string) {
-  csrf(req)
   const db=env.DB
   const method=req.method
   const empty=async()=>!await first(db,'SELECT 1 FROM accounts LIMIT 1')
@@ -34,7 +33,7 @@ export async function accounts(req:Request,env:Env,path:string) {
     const row=await first<Row>(db,'SELECT * FROM accounts WHERE login=?',id)
     const hash=await derive(password,row?.salt??'absent')
     if(!row || !equal(row.hash,hash) || !row.active) error(401,'Invalid credentials')
-    return signIn(db,profile(row))
+    return signIn(req,db,profile(row))
   }
   const setup=path==='/setup' && method==='POST'
   const actor=setup?null:await user(req,env)
@@ -101,5 +100,5 @@ export async function accounts(req:Request,env:Env,path:string) {
       VALUES (?,?,?,?,?,?,?,?,?,?)`,...values)]),
     guard(db,"EXISTS(SELECT 1 FROM accounts WHERE active=1 AND role='admin')")
   ])
-  return setup?signIn(db,after):receipt
+  return setup?signIn(req,db,after):receipt
 }
