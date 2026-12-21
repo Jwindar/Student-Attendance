@@ -143,7 +143,14 @@ test('full semester from setup through checks, collections, sharing, mixed gradu
  await field('mode').selectOption('sheet')
  await click('Preview fields')
  await click('Enable link')
- const link=await page.locator('#shared').inputValue()
+ const sharedInput=page.locator('#shared')
+ await expect(sharedInput).toHaveJSProperty('tagName','INPUT')
+ await expect(sharedInput).toHaveAttribute('autocomplete','off')
+ const sharedBox=(await sharedInput.boundingBox())!
+ const copyBox=(await page.locator('dialog').getByRole('button',{name:'Copy',exact:true}).boundingBox())!
+ expect(sharedBox.width).toBeGreaterThan(250)
+ expect(Math.abs((sharedBox.y+sharedBox.height/2)-(copyBox.y+copyBox.height/2))).toBeLessThanOrEqual(3)
+ const link=await sharedInput.inputValue()
  await click('Close')
  const reader=await page.context().newPage()
  await reader.goto(link)
@@ -164,6 +171,8 @@ test('full semester from setup through checks, collections, sharing, mixed gradu
  await click('Close')
  await expect(page.getByRole('button',{name:'Copy link'})).toHaveCount(1)
  await reader.goto(privateLink)
+ await expect(reader.locator('[name=number]')).toHaveAttribute('autocomplete','off')
+ await expect(reader.locator('[name=surname]')).toHaveAttribute('autocomplete','off')
  await reader.locator('[name=number]').fill('0017')
  await reader.locator('[name=surname]').fill('Sample')
  await reader.getByRole('button',{name:'View my attendance'}).click()
@@ -356,6 +365,7 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await expect(page.locator('aside')).toBeVisible()
 
  // Present counts should be removed from column headers
+ await expect(page.locator('#query')).toHaveAttribute('autocomplete','off')
  await expect(page.locator('.grid thead')).not.toContainText('0/2')
 
  // Click cell (near edge, outside checkbox) to select cell & highlight row
@@ -402,7 +412,14 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await click('Preview fields')
  await expect(page.locator('dialog [data-preview-tabs]')).toBeVisible()
  await click('Enable link')
- const link=await page.locator('#shared').inputValue()
+ const sharedInput=page.locator('#shared')
+ await expect(sharedInput).toHaveJSProperty('tagName','INPUT')
+ await expect(sharedInput).toHaveAttribute('autocomplete','off')
+ const sharedBox=(await sharedInput.boundingBox())!
+ const copyBox=(await page.locator('dialog').getByRole('button',{name:'Copy',exact:true}).boundingBox())!
+ expect(sharedBox.width).toBeGreaterThan(250)
+ expect(Math.abs((sharedBox.y+sharedBox.height/2)-(copyBox.y+copyBox.height/2))).toBeLessThanOrEqual(3)
+ const link=await sharedInput.inputValue()
  await click('Close')
  // Create individual lookup too and verify Copy link button on both cards
  await click('＋ Create link')
@@ -413,6 +430,7 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await expect(page.getByRole('button',{name:'Copy link'})).toHaveCount(2)
  const reader=await page.context().newPage()
  await reader.goto(link)
+ await expect(reader.locator('#pubSearch')).toHaveAttribute('autocomplete','off')
  await expect(reader.locator('#pubTabs button')).toHaveCount(5)
  await expect(reader.locator('#pubMatrix thead tr')).toHaveCount(4)
  await expect(reader.locator('#pubMatrix thead')).toContainText('Assembly')

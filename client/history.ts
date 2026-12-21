@@ -44,7 +44,7 @@ pages.history=async v=>{
  <div class="row">${nav}<small>${data.sheet.rows.length-rows.length} unchanged rows hidden</small></div>
  ${grid({...data.sheet,rows},false,'',changed)}
  <details><summary>${current.count>1?'Latest save edits':'Edits'} (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
- </div><section class="card stack timeline"><input id="filterHistory" type="search" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
+ </div><section class="card stack timeline"><input id="filterHistory" type="search" autocomplete="off" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
  const update=()=>pages.history(v)
  actions.newer=()=>{cursors.pop();selected='';return update()}
  actions.older=()=>{cursors.push(data.next);selected='';return update()}

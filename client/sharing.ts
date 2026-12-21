@@ -46,8 +46,10 @@ function projection(result:any,group?:string){
  return publicGrid(result)
 }
 function reveal(value:string,heading:string){
- show(heading,'<p>Save this privately. It will not be shown again.</p><textarea readonly id="shared"></textarea>'+btn('Copy','copyLink','primary'))
- el<HTMLTextAreaElement>('#shared').value=value
+ show(heading,'<div class="stack"><p>Save this privately. It will not be shown again.</p><div class="row"><input type="text" readonly id="shared" class="grow" autocomplete="off" aria-label="Share link">'+btn('Copy','copyLink','primary')+'</div></div>')
+ const input=el<HTMLInputElement>('#shared')
+ input.value=value
+ input.onclick=()=>input.select()
  actions.copyLink=async(_,button)=>{await navigator.clipboard.writeText(value);button.textContent='Copied'}
 }
 async function publish(data:any,suffix=''){
@@ -105,7 +107,7 @@ pages.public=async()=>{
  function display(result:any){
   if(result.mode==='sheet'){
    if(!activeGroup)activeGroup=firstGroup(result.rows)
-   app.innerHTML=`<div class="public-shell"><header class="spread">${brand}<span class="tag">View only</span></header><section class="content sheet-page"><div class="page-head"><div class="title-inline"><h1>${esc(result.term)}</h1><small id="pubMeta"></small></div><input id="pubSearch" type="search" value="${esc(searchQuery)}" placeholder="Search by name" aria-label="Search roster"></div><div class="tabs" id="pubTabs">${groups.map(([g,name])=>`<button type="button" data-g="${g}" class="${g===activeGroup?'active':''}">${esc(name)}</button>`).join('')}</div><div id="pubMatrix" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></section></div>`
+   app.innerHTML=`<div class="public-shell"><header class="spread">${brand}<span class="tag">View only</span></header><section class="content sheet-page"><div class="page-head"><div class="title-inline"><h1>${esc(result.term)}</h1><small id="pubMeta"></small></div><input id="pubSearch" type="search" autocomplete="off" value="${esc(searchQuery)}" placeholder="Search by name" aria-label="Search roster"></div><div class="tabs" id="pubTabs">${groups.map(([g,name])=>`<button type="button" data-g="${g}" class="${g===activeGroup?'active':''}">${esc(name)}</button>`).join('')}</div><div id="pubMatrix" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></section></div>`
    const pubMatrix=el('#pubMatrix'),pubMeta=el('#pubMeta'),pubSearch=el<HTMLInputElement>('#pubSearch'),pubTabs=el('#pubTabs')
    const applyFilter=()=>{
     const q=searchQuery.toLowerCase().trim()
@@ -140,6 +142,6 @@ pages.public=async()=>{
   publicGrid(result)+'</section>'
  }
  if(data.mode==='sheet')return display(data)
- app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form>'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')
+ app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')
  bind(el('form'),async d=>display(await api(base+'/lookup',d)))
 }

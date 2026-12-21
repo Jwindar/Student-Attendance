@@ -12,7 +12,7 @@ pages.roster=async v=>{
  const editable=s.term.state==='open'
  members=(await api(path()+'?group='+s.group)).members
  v.innerHTML=title('Roster',members.length+' people in this group',editable?btn('Paste list','paste')+btn('＋ Add student','add','primary'):'')+bar+
- (members.length?'<input id="find" type="search" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?(admin()?'<div class="row">'+btn('Edit','editMember:'+p.id)+btn('Remove','removeMember:'+p.id,'danger')+'</div>':btn('Reassign','move:'+p.id)):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
+ (members.length?'<input id="find" type="search" autocomplete="off" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?(admin()?'<div class="row">'+btn('Edit','editMember:'+p.id)+btn('Remove','removeMember:'+p.id,'danger')+'</div>':btn('Reassign','move:'+p.id)):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
  const input=el<HTMLInputElement>('#find')
  if(input)input.oninput=()=>v.querySelectorAll('tbody tr').forEach((row:any)=>row.hidden=!row.textContent.toLowerCase().includes(input.value.toLowerCase()))
 }
@@ -61,7 +61,7 @@ actions.add=()=>entry(false)
 actions.paste=()=>entry(true)
 function entry(bulk:boolean){
  form(bulk?'Paste roster':'Add student',(s.group==='officers'?year():'')+
- (bulk?'<label>Paste tab-separated rows from a spreadsheet<textarea required name="text" rows="7" placeholder="ID number    Surname    Given names    M.I."></textarea></label><p>One person per row. Omit the header. The middle initial is optional.</p>':field('number','ID number')+field('surname','Surname')+field('given','Given names')+field('middle','Middle initial','','text','')),'Review',async d=>{
+ (bulk?'<label>Paste tab-separated rows from a spreadsheet<textarea required name="text" autocomplete="off" rows="7" placeholder="ID number    Surname    Given names    M.I."></textarea></label><p>One person per row. Omit the header. The middle initial is optional.</p>':field('number','ID number')+field('surname','Surname')+field('given','Given names')+field('middle','Middle initial','','text','')),'Review',async d=>{
  const text=bulk?d.text:[d.number,d.surname,d.given,d.middle].join('\t')
  const result=await api(path()+'/preview',{text,year:d.year||s.group,group:s.group})
  form('Review roster',table(['ID','Surname','Given names','Initial'],text.trim().split(/\r?\n/).map(line=>line.split('\t').map(esc)))+'<p>'+esc((result.errors||[]).map((e:any)=>e.message||(e.error?("Line "+e.line+": "+e.error):e)).join(' · '))+'</p>', 'Confirm addition',async()=>{

@@ -8,7 +8,7 @@ export const stamp=(s:string|number)=>new Date(s).toLocaleString('en-PH',{dateSt
 export const brand='<div class="brand"><img src="/mark.svg" alt=""> Rollbook</div>'
 export const title=(name:string,desc='',actions='')=>`<div class="spread"><div><h1>${esc(name)}</h1><p>${esc(desc)}</p></div><div class="row">${actions}</div></div>`
 export const btn=(text:string,action:string,style='',args='')=>`<button type="button" class="${style}" data-do="${esc(action)}" ${args}>${esc(text)}</button>`
-export const field=(name:string,label:string,value:any='',type='text',args='required')=>`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${args}></label>`
+export const field=(name:string,label:string,value:any='',type='text',args='required')=>`<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${/\bautocomplete=/i.test(args)?'':'autocomplete="off" '}${args}></label>`
 export const check=(name:string,label:string,chosen=false)=>`<label><input name="${name}" type="checkbox" ${chosen?'checked':''}> ${esc(label)}</label>`
 export const options=(values:(string|string[])[],selected='')=>values.map(x=>{let [v,label]=typeof x==='string'?[x,x]:x;return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(label)}</option>`}).join('')
 export const select=(name:string,label:string,values:(string|string[])[],selected='')=>`<label>${esc(label)}<select name="${name}">${options(values,selected)}</select></label>`
@@ -24,7 +24,7 @@ export function show(heading:string,body:string,wide=false){
  modal.scrollTop=0
 }
 export function form(heading:string,body:string,label:string,onSubmit:(v:Record<string,string>,f:HTMLFormElement)=>unknown,wide=false){
- show(heading,'<form>'+body+submit(label)+'</form>',wide)
+ show(heading,'<form autocomplete="off">'+body+submit(label)+'</form>',wide)
  bind(el('form',modal),onSubmit)
 }
 export function bind(f:HTMLFormElement,cb:(v:Record<string,string>,f:HTMLFormElement)=>unknown){

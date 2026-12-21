@@ -34,7 +34,7 @@ actions.day=async id=>{
  '<h3>Sessions</h3><div class="row">'+['AM','PM'].map(k=>check(k,k,d.sessions.includes(k))).join('')+check('uniform','Uniform',d.uniform)+'</div>'+
  select('mode','Attendance fines',[['check','Per missed check'],['flat','Once per event day']],d.mode)+
  '<div class="sheet"><table><thead><tr><th>Required check</th><th>Student (₱)</th><th>Officer (₱)</th></tr></thead><tbody>'+
- prices.map(k=>'<tr id="row'+k+'"><td>'+kindLabel(k)+'</td>'+['student','officer'].map(role=>'<td><input style="width:100px" aria-label="'+role+' '+kindLabel(k)+'" type="number" step="0.01" min="0" required name="'+role+k+'" value="'+((d.rates?.[role]?.[k]??(k==='UNIFORM'?10000:role==='officer'?5000:2500))/100)+'"></td>').join('')+'</tr>').join('')+
+ prices.map(k=>'<tr id="row'+k+'"><td>'+kindLabel(k)+'</td>'+['student','officer'].map(role=>'<td><input style="width:100px" aria-label="'+role+' '+kindLabel(k)+'" type="number" step="0.01" min="0" required autocomplete="off" name="'+role+k+'" value="'+((d.rates?.[role]?.[k]??(k==='UNIFORM'?10000:role==='officer'?5000:2500))/100)+'"></td>').join('')+'</tr>').join('')+
  '</tbody><tfoot><tr><td>Maximum</td><td id="student"></td><td id="officer"></td></tr></tfoot></table></div>', 'Save event',async v=>{
  const data={title:v.title,date:v.date,groups:groups.filter(([g])=>v['g'+g]).map(g=>g[0]),sessions:['AM','PM'].filter(k=>v[k]),uniform:!!v.uniform,mode:v.mode,rates:rates(v),version:d.version}
  if(!data.sessions.length||!data.groups.length)throw Error('Choose at least one group and one session.')

@@ -30,7 +30,7 @@ export function demo(){
  app.innerHTML='<header class="spread">'+brand+'<div class="row"><span class="tag">Practice sheet</span>'+btn('Reset demo','retry')+'<a href="/">Open app</a>'+'</div></header><div class="content">'+
  title('Try attendance','Fictional records only. Changes disappear on refresh.')+
  '<div class="tabs">'+groups.map(([g,l])=>btn(l,'demoGroup:'+g,group===g?'active':'')).join('')+'</div>'+
- '<div class="spread"><div class="row"><select id="schedule" aria-label="Schedule">'+options([['both','Full day'],['AM','AM only'],['PM','PM only']],session)+'</select><label><input type="checkbox" id="uniform" '+(uniform?'checked':'')+'> Uniform</label><label>Fee per missed check <input id="demoFee" style="width:92px" type="number" step="0.01" min="0" value="'+fee+'"></label></div><small>₱'+fee+' per missed check'+(uniform?' · ₱100 for uniform':'')+'</small></div>'+
+ '<div class="spread"><div class="row"><select id="schedule" aria-label="Schedule">'+options([['both','Full day'],['AM','AM only'],['PM','PM only']],session)+'</select><label><input type="checkbox" id="uniform" '+(uniform?'checked':'')+'> Uniform</label><label>Fee per missed check <input id="demoFee" style="width:92px" type="number" step="0.01" min="0" autocomplete="off" value="'+fee+'"></label></div><small>₱'+fee+' per missed check'+(uniform?' · ₱100 for uniform':'')+'</small></div>'+
  grid(sheet,true)+'<p>Try checking boxes to see estimated fines. In a live semester the administrator reviews and finalizes charges before they are posted.</p></div>'
  actions.demoGroup=g=>{group=g;draw()}
  el<HTMLSelectElement>('#schedule').onchange=e=>{session=(e.target as HTMLSelectElement).value;draw()}

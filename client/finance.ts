@@ -19,7 +19,7 @@ pages.summary=async v=>{
  can('export')?btn('Export report','report'):'')+
  '<div class="cards">'+[['Current fines',totals.charges+totals.adjustments],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
  '<div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
- '<input id="balanceSearch" type="search" aria-label="Search student balances" placeholder="Search student balances">'+
+ '<input id="balanceSearch" type="search" autocomplete="off" aria-label="Search student balances" placeholder="Search student balances">'+
  (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(studentLabel(p)),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
  '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
  el<HTMLInputElement>('#balanceSearch',v).oninput=e=>{
