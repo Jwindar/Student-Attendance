@@ -32,6 +32,7 @@ async function boot(){
  }
  s.user=user
  if(admin())s.department=(await api('/settings')).department
+ try{s.collapsed=localStorage.getItem('rollbook.sidebar')==='1'}catch{s.collapsed=false}
  s.render=render
  await render()
 }
@@ -46,10 +47,11 @@ async function render(){
  const allowed=Object.keys(nav).filter(k=>admin()||({sheet:can('read'),summary:can('finance'),roster:can('roster')} as any)[k])
  if(!s.term&&admin()&&!['settings','accounts'].includes(s.page))s.page='terms'
  if(!allowed.includes(s.page))s.page=allowed[0]
- app.innerHTML=`<div class="shell"><aside>${brand}<nav>${allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')}</nav>
+ const toggle=`<button type="button" class="plain sidebar-toggle" data-do="toggleSidebar" aria-label="Toggle sidebar" aria-expanded="${!s.collapsed}" title="${s.collapsed?'Expand sidebar':'Minimize sidebar'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>`
+ app.innerHTML=`<div class="shell${s.collapsed?' collapsed':''}"><aside>${brand}<nav>${allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')}</nav>
  <div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside>
- <section style="min-width:0"><header class="spread"><strong>${esc(s.department||'Student attendance')}</strong><div class="row"><span id="sync" role="status"></span>${s.term?`<select id="semester" aria-label="Semester">${options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)}</select>`:''}</div></header>
- <div id="view" class="content"></div></section></div>`
+ <section style="min-width:0"><header class="spread"><div class="row">${toggle}<strong>${esc(s.department||'Student attendance')}</strong></div><div class="row"><span id="sync" role="status"></span>${s.term?`<select id="semester" aria-label="Semester">${options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)}</select>`:''}</div></header>
+ <div id="view" class="content${s.page==='sheet'?' sheet-page':''}"></div></section></div>`
  if(s.term)el<HTMLSelectElement>('#semester').onchange=e=>{s.term=terms.find((t:any)=>t.id===(e.target as HTMLSelectElement).value);refresh()}
  const view=el('#view')
  if(!s.term&&!['accounts','settings','terms'].includes(s.page)){view.innerHTML=empty('No semester yet','Ask an administrator to open a semester.');return}
@@ -58,6 +60,13 @@ async function render(){
 }
 actions.refresh=refresh
 actions.page=id=>{s.page=id;return render()}
+actions.toggleSidebar=(_,button)=>{
+ s.collapsed=!s.collapsed
+ try{localStorage.setItem('rollbook.sidebar',s.collapsed?'1':'0')}catch{}
+ el('.shell')?.classList.toggle('collapsed',s.collapsed)
+ button.setAttribute('aria-expanded',String(!s.collapsed))
+ button.title=s.collapsed?'Expand sidebar':'Minimize sidebar'
+}
 actions.logout=async()=>{await api('/sessions',{},'DELETE');location.reload()}
 boot().catch(e=>{app.innerHTML=empty('Could not open Rollbook',String(e),btn('Retry','retry'))})
 actions.retry=()=>location.reload()
