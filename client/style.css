@@ -121,3 +121,11 @@ button,input,textarea,select{min-height:40px}
 
 .history{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:18px}.timeline{max-height:70vh;overflow:auto;align-content:start;gap:10px}.version{display:grid;justify-content:stretch;text-align:left;min-height:fit-content}.version.selected{background:#edf6f0;border-color:var(--green)}.grid .currentChange{outline:3px solid var(--green)}@media(max-width:850px){.history{grid-template-columns:minmax(0,1fr)}.timeline{max-height:36vh}}
 .history .grid input:disabled{pointer-events:none}
+.stat{display:grid;gap:2px;padding:6px 12px;border-radius:8px;background:#edf6f0;text-align:right;font-variant-numeric:tabular-nums}
+.stat strong{font-size:16px;color:var(--ink)}
+.absences{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.absences li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafcfa}
+.absences li>div{display:grid;gap:2px;min-width:0}
+.absences .money,.absence-total .money{font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.absence-total{border-top:1px solid var(--line);padding-top:12px;font-size:15px}
+@media(max-width:850px),(pointer:coarse){input,textarea,select,label :is(input,textarea,select),.access input{font-size:16px}}

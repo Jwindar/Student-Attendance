@@ -1,6 +1,7 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,notify,select,shell,show,submit,title} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,select,shell,show,submit,title} from './ui'
 import {state as s,groups,pages,refresh,saved} from './state'
 import {grid} from './sheet'
+import {kindLabel} from './events'
 const path=()=>'/terms/'+s.term.id+'/shares'
 const label=(mode:string)=>mode==='lookup'?'Individual lookup':'Whole sheet'
 function parseHeaders(headers:string[]){
@@ -37,13 +38,22 @@ function publicGrid(result:any,group?:string){
  const visibleDays=days.map((d:any)=>({...d,checkpoints:d.checkpoints.filter((c:any)=>used.has(c.id))})).filter((d:any)=>d.checkpoints.length)
  return grid({days:visibleDays,rows},false,'',new Set(),payments,false)
 }
+function absenceSummary(result:any){
+ const row=result.rows?.[0]
+ if(!row)return ''
+ const list:any[]=result.absences||[]
+ const payments=row.paid!==undefined
+ const stats=`<div class="row"><div class="stat"><small>Total fines</small><strong>${money(row.fines)}</strong></div>${payments?`<div class="stat"><small>Paid</small><strong>${money(row.paid)}</strong></div><div class="stat"><small>Balance</small><strong>${money(row.due)}</strong></div>`:''}</div>`
+ const items=list.length?`<ul class="absences">${list.map(a=>`<li><div><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small></div><strong class="money">${money(a.fee)}</strong></li>`).join('')}</ul><div class="spread absence-total"><strong>Total fines</strong><strong class="money">${money(row.fines)}</strong></div>`:''
+ return `<section class="card stack" id="absenceSummary"><div class="spread"><div><h2>Absences</h2><p>${list.length?list.length+(list.length===1?' event with missed checks':' events with missed checks'):'No absences recorded.'}</p></div>${stats}</div>${items}</section>`
+}
 function projection(result:any,group?:string){
  if(result.mode==='sheet'){
   const active=group||firstGroup(result.rows)
   const tabs=`<div class="tabs" data-preview-tabs>${groups.map(([g,name])=>`<button type="button" data-g="${g}" class="${g===active?'active':''}">${esc(name)}</button>`).join('')}</div>`
   return tabs+`<div id="previewGrid">${publicGrid(result,active)}</div>`
  }
- return publicGrid(result)
+ return publicGrid(result)+absenceSummary(result)
 }
 function reveal(value:string,heading:string){
  show(heading,'<div class="stack"><p>Keep this link private. You can copy it again from Sharing.</p><div class="row"><input type="text" readonly id="shared" class="grow" autocomplete="off" aria-label="Share link">'+btn('Copy','copyLink','primary')+'</div></div>')
@@ -139,7 +149,7 @@ pages.public=async()=>{
    return
   }
   app.innerHTML='<header class="spread">'+brand+'<span class="tag">View only</span></header><section class="content">'+title(result.term,'Semester attendance and fines',btn('Clear','retry'))+
-  publicGrid(result)+'</section>'
+  publicGrid(result)+absenceSummary(result)+'</section>'
  }
  if(data.mode==='sheet')return display(data)
  app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')

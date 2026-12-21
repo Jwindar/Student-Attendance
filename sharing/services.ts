@@ -16,9 +16,9 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
   ${mode==='lookup'?'LIMIT 1':''}`,t,...(person?[person]:[]))
  const selected=mode==='lookup'?members[0]?.person_id:null
  if(person&&!selected)unavailable()
- if(mode==='lookup'&&!selected)return {...base,headers:[],rows:[]}
+ if(mode==='lookup'&&!selected)return {...base,headers:[],rows:[],absences:[]}
  const args=selected?[t,selected]:[t]
- const columns=await all<{id:string,date:string,title:string,kind:string}>(db,`SELECT k.id,d.date,d.title,k.kind
+ const columns=await all<{id:string,day_id:string,date:string,title:string,kind:string}>(db,`SELECT k.id,d.id day_id,d.date,d.title,k.kind
   FROM days d JOIN checkpoints k ON d.id=k.day_id WHERE d.term_id=? AND d.state='finalized'
   ${selected?'AND EXISTS(SELECT 1 FROM eligibility WHERE day_id=d.id AND active=1 AND person_id=?)':''}
   ORDER BY d.date,d.title,k.kind`,...args)
@@ -36,12 +36,27 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
    FROM posted p JOIN days d ON d.id=p.day_id WHERE p.term_id=? AND d.state='finalized' ${selected?'AND p.person_id=?':''}
   ) GROUP BY person_id`,...args)
  const money=new Map(totals.map(row=>[row.person_id,row]))
+ let absences:{date:string,title:string,missed:string[],fee:number}[]|undefined
+ if(selected){
+  const feeRows=await all<{id:string,fee:number}>(db,`SELECT d.id,sum(p.total) fee
+   FROM posted p JOIN days d ON d.id=p.day_id
+   WHERE p.term_id=? AND d.state='finalized' AND p.person_id=?
+   GROUP BY d.id`,t,selected)
+  const fees=new Map(feeRows.map(r=>[r.id,r.fee]))
+  const byDay=new Map<string,{date:string,title:string,missed:string[],fee:number}>()
+  for(const k of columns){
+   let entry=byDay.get(k.day_id)
+   if(!entry){entry={date:k.date,title:k.title,missed:[],fee:fees.get(k.day_id)??0};byDay.set(k.day_id,entry)}
+   if((values.get(selected+':'+k.id)??'unchecked')==='unchecked')entry.missed.push(k.kind)
+  }
+  absences=[...byDay.values()].filter(a=>a.missed.length>0||a.fee>0)
+ }
  return {...base,headers:columns.map(k=>[k.date,k.title,k.kind].join(' · ')),
   rows:members.map(({person_id,name,group_id})=>{
    const row=money.get(person_id)
    return {name,group:group_id,checks:columns.map(k=>values.get(person_id+':'+k.id)??'—'),
     fines:row?.fines??0,...(payments?{paid:row?.paid??0,due:row?.due??0}:{})}
-  })}
+  }),...(absences!==undefined?{absences}:{})}
 }
 
 export async function publicView(req:Request,db:D1Database,token:string,lookup:boolean){
