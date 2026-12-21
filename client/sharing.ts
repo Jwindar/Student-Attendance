@@ -44,7 +44,7 @@ function absenceSummary(result:any){
  const list:any[]=result.absences||[]
  const payments=row.paid!==undefined
  const stats=`<div class="row"><div class="stat"><small>Total fines</small><strong>${money(row.fines)}</strong></div>${payments?`<div class="stat"><small>Paid</small><strong>${money(row.paid)}</strong></div><div class="stat"><small>Balance</small><strong>${money(row.due)}</strong></div>`:''}</div>`
- const items=list.length?`<ul class="absences">${list.map(a=>`<li><div><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small></div><strong class="money">${money(a.fee)}</strong></li>`).join('')}</ul><div class="spread absence-total"><strong>Total fines</strong><strong class="money">${money(row.fines)}</strong></div>`:''
+ const items=list.length?`<ul class="absences">${list.map(a=>`<li><div><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small></div><strong class="money">${money(a.fee)}</strong></li>`).join('')}</ul>`:''
  return `<section class="card stack" id="absenceSummary"><div class="spread"><div><h2>Absences</h2><p>${list.length?list.length+(list.length===1?' event with missed checks':' events with missed checks'):'No absences recorded.'}</p></div>${stats}</div>${items}</section>`
 }
 function projection(result:any,group?:string){
