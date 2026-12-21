@@ -29,7 +29,7 @@ const statement=`WITH RECURSIVE ancestors(obligation_id,term_id) AS (
  GROUP BY a.obligation_id
 ), items AS (
  SELECT o.id,o.person_id,o.group_id,0 opening,o.amount charges,o.amount baseline,0 prior_paid
- FROM obligations o WHERE o.term_id=?
+ FROM obligations o JOIN days d ON d.id=o.day_id WHERE o.term_id=? AND d.state='finalized'
  UNION ALL
  SELECT o.id,o.person_id,o.group_id,l.total-coalesce(b.paid,0),0,l.total,coalesce(b.paid,0)
  FROM carry_links l JOIN obligations o ON o.id=l.obligation_id

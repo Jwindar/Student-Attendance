@@ -56,7 +56,7 @@ it('guards changed checks, excludes excuses and ineligible people, and adjusts o
  const saved=await confirm(fresh.token)
  const opened=await call(url+'/reopen',{version:saved.body.version,reason:'correction'})
  expect((await call(url,{version:opened.body.version,rates:{student:{AM_OUT:0}}},'PATCH')).status).toBe(200)
- expect((await sheet()).totals.fines).toBe(2500)
+ expect((await sheet()).totals.fines).toBe(0)
  const revised=await preview()
  expect(revised.delta).toBe(-2500)
  expect((await confirm(revised.token)).status).toBe(200)

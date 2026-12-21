@@ -9,7 +9,7 @@ pages.days=async v=>{
  v.innerHTML=title('Events','Attendance sessions and fines for each date',edit?btn('＋ Create event','day','primary'):'')+
  (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+btn('Eligibility','eligible:'+d.id)+btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary'))+btn('Delete','deleteDay:'+d.id,'danger'):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
 }
-actions.reopen=id=>form('Reopen attendance','<p>Posted charges stay in place until you finalize again.</p>'+field('reason','Reason'),'Reopen',async d=>{
+actions.reopen=id=>form('Reopen attendance','<p>Reopened events stay hidden from fines and sharing until you finalize again.</p>'+field('reason','Reason'),'Reopen',async d=>{
  await api('/days/'+id+'/reopen',{...d,version:days.find(day=>day.id===id).version});await saved()
 })
 actions.deleteDay=id=>{

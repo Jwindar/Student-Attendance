@@ -79,3 +79,42 @@ it('exports only enabled attendance columns, with paginated rows and a final tot
  expect(last.rows[0]).toEqual(page.rows[0])
  expect(last.rows[2]).toEqual(['Total','','',0])
 })
+
+it('excludes unreviewed and reopened event fines from summary and attendance sheet',async()=>{
+ const {db,call}=await fixture()
+ const term=(await call('/terms',{year:'2026',semester:'1'})).body.id
+ const root='/terms/'+term
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','001','Cruz','Ana','Cruz, Ana')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'Cruz, Ana')").bind(term).run()
+ const d1='/days/'+(await call(root+'/days',{title:'Event 1',date:'2026-12-21',sessions:['AM','PM'],uniform:false})).body.id
+ const d2='/days/'+(await call(root+'/days',{title:'Event 2',date:'2026-12-22',sessions:['AM','PM'],uniform:false})).body.id
+ const totals=async()=>({
+  summary:(await call(root+'/summary')).body.totals,
+  sheet:(await call(root+'/groups/1/sheet')).body.totals.fines
+ })
+ const fin=async(day:string)=>{
+  const {token}=(await call(day+'/finalize/preview',{})).body
+  const res=await call(day+'/finalize/confirm',{token})
+  expect(res.status).toBe(200)
+  return res.body.version
+ }
+ const before=await totals()
+ expect(before.summary).toMatchObject({charges:0,due:0})
+ expect(before.sheet).toBe(0)
+ const v1=await fin(d1)
+ const one=await totals()
+ expect(one.summary).toMatchObject({charges:10000,due:10000})
+ expect(one.sheet).toBe(10000)
+ const v2=await fin(d2)
+ const two=await totals()
+ expect(two.summary).toMatchObject({charges:20000,due:20000})
+ expect(two.sheet).toBe(20000)
+ expect((await call(d2+'/reopen',{version:v2,reason:'Recheck'})).status).toBe(200)
+ const reopenedOne=await totals()
+ expect(reopenedOne.summary).toMatchObject({charges:10000,due:10000})
+ expect(reopenedOne.sheet).toBe(10000)
+ expect((await call(d1+'/reopen',{version:v1,reason:'Recheck'})).status).toBe(200)
+ const reopenedAll=await totals()
+ expect(reopenedAll.summary).toMatchObject({charges:0,due:0})
+ expect(reopenedAll.sheet).toBe(0)
+})
