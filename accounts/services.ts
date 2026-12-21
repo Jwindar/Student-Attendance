@@ -45,7 +45,7 @@ const bytes=new TextEncoder()
 export async function derive(password:string,salt:string){
   const key=await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveBits'])
   const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:bytes.encode(salt),
-    iterations:600000,hash:'SHA-256'},key,256)
+    iterations:100000,hash:'SHA-256'},key,256)
   return btoa(String.fromCharCode(...new Uint8Array(bits)))
 }
 export function equal(a:string,b:string){
