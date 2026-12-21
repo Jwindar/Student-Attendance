@@ -34,10 +34,10 @@ export function makeSql(pages){
   if(!page.rows.length)continue
   if(/^(sqlite_|_cf_|sessions|shares|login_attempts|lookup_codes|chunks|operations|preconditions)/i.test(page.table))throw Error('Invalid backup table')
   for(const source of page.rows){
-   // Large enrollment revisions can exceed D1's single-statement limit.
-   const chunks=page.table==='changes'&&source.after_json?.length>20000
-    ? source.after_json.match(/[\s\S]{1,20000}/gu) : null
-   const row=chunks?{...source,after_json:chunks[0]}:source
+   // Enrollment history and import conflicts can exceed D1's statement limit.
+   const field=page.table==='changes'?'after_json':page.table==='import_undos'?'conflicts':null
+   const chunks=field&&source[field]?.length>20000?source[field].match(/[\s\S]{1,20000}/gu):null
+   const row=chunks?{...source,[field]:chunks[0]}:source
    const columns=Object.keys(row)
    const statement='INSERT INTO '+quote(page.table)+' ('+columns.map(quote).join(',')+') VALUES ('+columns.map(k=>
      page.table==='revisions'&&row.scope==='bootstrap'&&k==='seq'
@@ -46,8 +46,10 @@ export function makeSql(pages){
    if(Buffer.byteLength(statement)>99000)throw Error('Record exceeds D1 statement limits. Restore to isolated SQLite first.')
    statements.push(statement)
    for(const part of chunks?.slice(1)??[]){
-    statements.push('UPDATE changes SET after_json=after_json||'+literal(part)+
-     ' WHERE revision_id='+literal(row.revision_id)+' AND ordinal='+literal(row.ordinal)+';')
+    const where=page.table==='changes'
+     ? 'revision_id='+literal(row.revision_id)+' AND ordinal='+literal(row.ordinal)
+     : 'batch='+literal(row.batch)
+    statements.push('UPDATE '+quote(page.table)+' SET '+field+'='+field+'||'+literal(part)+' WHERE '+where+';')
    }
   }
  }
