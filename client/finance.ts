@@ -5,7 +5,7 @@ import {report} from './download'
 
 const base=()=>'/terms/'+s.term.id
 const groupName=(key:string)=>groups.find(g=>g[0]===key)?.[1]||key
-const columns=['opening','charges','adjustments','paid','credit','due']
+const columns=['opening','charges','adjustments','paid','transferred','credit','due']
 const amounts=(p:any)=>columns.map(k=>money(p[k]))
 let filter=''
 pages.summary=async v=>{
@@ -17,10 +17,17 @@ pages.summary=async v=>{
  const groupRows=Array.isArray(subtotals)?subtotals:Object.entries(subtotals||{}).map(([group,data])=>({group,...data as any}))
  v.innerHTML=title('Semester summary','Payments and balances in Philippine pesos',
  can('export')?btn('Export report','report'):'')+
- '<div class="cards">'+[['Current fines',totals.charges],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
- '<div class="spread"><div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
- (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Credit','Due',''],rows.map((p:any)=>[esc(p.name),esc(groupName(p.group)),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
- '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
+ '<div class="cards">'+[['Current fines',totals.charges+totals.adjustments],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
+ '<div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
+ '<input id="balanceSearch" type="search" aria-label="Search student balances" placeholder="Search student balances">'+
+ (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(p.name),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
+ '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
+ el<HTMLInputElement>('#balanceSearch',v).oninput=e=>{
+ const query=(e.target as HTMLInputElement).value.trim().toLowerCase()
+ if(rows.length)v.querySelectorAll<HTMLTableRowElement>('table:first-of-type tbody tr').forEach(tr=>{
+  if(tr.closest('table')===v.querySelector('table'))tr.hidden=!tr.cells[0].textContent?.toLowerCase().includes(query)
+ })
+ }
  actions.summaryGroup=g=>{filter=g;return s.render()}
  actions.payment=async id=>{
  const path=base()+'/people/'+id+'/receipts'
@@ -45,9 +52,21 @@ pages.summary=async v=>{
  })
  }
  }
- actions.report=()=>form('Export report',select('report','Report',[['summary','Summary'],['attendance','Attendance']])+select('format','File type',[['xlsx','Excel spreadsheet'],['pdf','Print / Save as PDF']]),'Prepare report',async d=>{
- const result=await api(base()+'/export?'+new URLSearchParams({...d,...(filter?{group:filter}:{})}))
- report('Rollbook '+s.term.year+' '+s.term.semester+' '+d.report,result.rows,d.format)
+ actions.report=()=>form('Export report',select('report','Report',[['summary','Summary'],['attendance','Attendance']])+select('attendanceGroup','Group for attendance reports',visible(),filter||s.group)+select('format','File type',[['xlsx','Excel spreadsheet'],['pdf','Print / Save as PDF']]),'Prepare report',async d=>{
+ const group=d.report==='attendance'?d.attendanceGroup:filter
+ const query=new URLSearchParams({limit:'500',format:d.format,report:d.report,...(group?{group}:{})})
+ const output:(string|number)[][]=[]
+ let offset=0
+ do{
+  query.set('offset',String(offset))
+  const result=await api(base()+'/export?'+query)
+  query.set('revision',result.revision)
+  output.push(...result.rows.slice(offset?1:0))
+  if(result.next==null)break
+  if(result.next<=offset)throw Error('Could not complete the report. Please retry.')
+  offset=result.next
+ }while(true)
+ report('Rollbook '+s.term.year+' '+s.term.semester+' '+d.report+(group?' '+groupName(group):''),output,d.format)
  modal.close()
  })
 }
