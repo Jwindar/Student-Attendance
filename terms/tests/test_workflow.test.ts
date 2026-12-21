@@ -182,3 +182,35 @@ test('large preview stores choices separately and replays the confirmed move',as
  expect(await db.prepare('SELECT count(*) n FROM rollover_choices').first('n')).toBe(0)
  expect(await save()).toEqual(saved)
 })
+
+test('admins can delete a semester with its records, with version, reason, role and idempotency checks',async()=>{
+ const {db,call,source,pay}=await rolloverSetup()
+ await pay(source)
+ await db.prepare("INSERT INTO shares(id,term_id,mode,payments,digest,active,version) VALUES('sh',?,'sheet',0,'dig',1,1)").bind(source).run()
+ await db.prepare("INSERT INTO lookup_codes(term_id,person_id,digest,version) VALUES(?,'p','code',1)").bind(source).run()
+ expect((await (await fixture('officer')).call('/terms/'+source,{version:1,reason:'No'},'DELETE')).status).toBe(403)
+ expect((await call('/terms/'+source,{version:1,reason:'   '},'DELETE')).status).toBe(422)
+ expect((await call('/terms/'+source,{version:99,reason:'Created in error'},'DELETE')).status).toBe(409)
+ const del=()=>call('/terms/'+source,{version:1,reason:'Created in error'},'DELETE','del-term-key')
+ const result=await del()
+ expect(result.status).toBe(200)
+ expect(await del()).toEqual(result)
+ expect((await call('/terms/'+source,{version:1,reason:'Again'},'DELETE')).status).toBe(404)
+ expect((await call('/terms')).body.terms).toEqual([])
+ expect(await db.prepare('PRAGMA foreign_key_check').first()).toBeNull()
+ for(const table of ['memberships','days','eligibility','obligations','receipts','shares','lookup_codes']){
+   expect(await db.prepare(`SELECT count(*) n FROM ${table} WHERE term_id=?`).bind(source).first('n')).toBe(0)
+ }
+ expect(await db.prepare("SELECT count(*) n FROM people WHERE id='p'").first('n')).toBe(1)
+})
+
+test('deleting a semester with cross-term carried balances is blocked',async()=>{
+ const {call,source,path,options}=await rolloverSetup()
+ const preview=await call(path+'preview',options)
+ const saved=await call(path+'confirm',{token:preview.body.token})
+ expect(saved.status).toBe(200)
+ const next=saved.body.id
+ expect((await call('/terms/'+source,{version:2,reason:'Remove'},'DELETE')).status).toBe(409)
+ expect((await call('/terms/'+next,{version:1,reason:'Remove'},'DELETE')).status).toBe(409)
+ expect((await call('/terms')).body.terms).toHaveLength(2)
+})

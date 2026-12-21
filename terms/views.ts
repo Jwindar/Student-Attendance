@@ -16,6 +16,55 @@ export async function terms(req:Request,env:Env,path:string){
  }
  const move=path.match(/^\/terms\/([\w-]+)\/rollover\/(preview|confirm)$/)
  if(move && req.method==='POST') return rollover(req,db,actor,move[1],move[2])
+ const remove=req.method==='DELETE'?path.match(/^\/terms\/([\w-]+)$/)?.[1]:undefined
+ if(remove){
+   admin(actor)
+   const input=await req.json<Record<string,unknown>>()
+   if(!input||typeof input!=='object'||Array.isArray(input)) error(422,'Invalid term')
+   const info={actor:actor.id,scope:'terms',key:req.headers.get('Idempotency-Key')??'',payload:{path,input}}
+   const saved=await replay(db,info)
+   if(saved) return saved
+   const before=await term(db,remove)
+   if(input.version!==before.version) error(409,'Term changed')
+   const reason=typeof input.reason==='string'?input.reason.trim():''
+   if(!reason) error(422,'Provide a reason')
+   if(reason.length>500) error(422,'Reason too long')
+   const linked=await first(db,`SELECT 1 FROM carry_links WHERE from_term_id=? OR to_term_id=?
+     UNION ALL SELECT 1 FROM obligations WHERE (term_id=? AND collection_term_id<>?) OR (collection_term_id=? AND term_id<>?)
+     UNION ALL SELECT 1 FROM allocations a JOIN receipts r ON r.id=a.receipt_id JOIN obligations o ON o.id=a.obligation_id
+       WHERE (r.term_id=? AND o.term_id<>?) OR (o.term_id=? AND r.term_id<>?) LIMIT 1`,
+     remove,remove,remove,remove,remove,remove,remove,remove,remove,remove)
+   if(linked) error(409,'Cannot delete a semester with carried-over balances linked to another semester')
+   const id=remove, version=before.version+1
+   return record(db,{...info,id,version,changes:[{kind:'term',id,before,after:{action:'delete',reason}}]},()=>[
+     accessGuard(db,actor),
+     guard(db,'(SELECT version FROM terms WHERE id=?)=?',id,before.version),
+     guard(db,'NOT EXISTS(SELECT 1 FROM carry_links WHERE from_term_id=? OR to_term_id=?)',id,id),
+     guard(db,'NOT EXISTS(SELECT 1 FROM obligations WHERE (term_id=? AND collection_term_id<>?) OR (collection_term_id=? AND term_id<>?))',id,id,id,id),
+     guard(db,`NOT EXISTS(SELECT 1 FROM allocations a JOIN receipts r ON r.id=a.receipt_id JOIN obligations o ON o.id=a.obligation_id
+       WHERE (r.term_id=? AND o.term_id<>?) OR (o.term_id=? AND r.term_id<>?))`,id,id,id,id),
+     sql(db,'DELETE FROM reversals WHERE receipt_id IN (SELECT id FROM receipts WHERE term_id=?)',id),
+     sql(db,'DELETE FROM allocations WHERE receipt_id IN (SELECT id FROM receipts WHERE term_id=?) OR obligation_id IN (SELECT id FROM obligations WHERE term_id=?)',id,id),
+     sql(db,'DELETE FROM receipts WHERE term_id=?',id),
+     sql(db,'DELETE FROM adjustments WHERE obligation_id IN (SELECT id FROM obligations WHERE term_id=?)',id),
+     sql(db,'DELETE FROM obligations WHERE term_id=?',id),
+     sql(db,'DELETE FROM cells WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM billing_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM import_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM eligibility_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM eligibility WHERE term_id=?',id),
+     sql(db,'DELETE FROM checkpoints WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM days WHERE term_id=?',id),
+     sql(db,'DELETE FROM lookup_codes WHERE term_id=?',id),
+     sql(db,'DELETE FROM shares WHERE term_id=?',id),
+     sql(db,'DELETE FROM roster_previews WHERE term_id=?',id),
+     sql(db,'DELETE FROM restore_previews WHERE term=?',id),
+     sql(db,'DELETE FROM rollover_choices WHERE token IN (SELECT token FROM rollover_previews WHERE term_id=?)',id),
+     sql(db,'DELETE FROM rollover_previews WHERE term_id=?',id),
+     sql(db,'DELETE FROM memberships WHERE term_id=?',id),
+     sql(db,'DELETE FROM terms WHERE id=?',id)
+   ])
+ }
  const target=path.match(/^\/terms\/([\w-]+)\/state$/)?.[1]
  if(req.method!=='POST'||(!target && path!=='/terms')) error(404,'Unknown route')
  admin(actor)

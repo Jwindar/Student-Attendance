@@ -31,7 +31,7 @@ actions.account=id=>{
 pages.terms=v=>{
  v.innerHTML=title('Semesters','Each term has independent attendance and collections.',btn('＋ New semester','newTerm','primary'))+
  (s.terms.length?s.terms.map((t:any)=>`<article class="card spread"><div><h2>${esc(t.year)} · ${esc(t.semester)}</h2><p>${esc(t.state)} ${t.active?' · Active semester':''}</p></div>
- <div class="row">${[...(!t.active&&t.state!=='archived'?['activate']:[]),...(t.state==='archived'?['unarchive']:t.state==='locked'?['unlock','archive']:['lock','archive'])].map(action=>btn(action[0].toUpperCase()+action.slice(1),'term:'+t.id,'','data-action="'+action+'"')).join('')}${btn('Open sheet','choose:'+t.id)}</div></article>`).join(''):empty('Create your first semester','Start with an empty sheet, then add your roster.'))
+ <div class="row">${[...(!t.active&&t.state!=='archived'?['activate']:[]),...(t.state==='archived'?['unarchive']:t.state==='locked'?['unlock','archive']:['lock','archive'])].map(action=>btn(action[0].toUpperCase()+action.slice(1),'term:'+t.id,'','data-action="'+action+'"')).join('')}${btn('Open sheet','choose:'+t.id)}${btn('Delete','deleteTerm:'+t.id,'danger')}</div></article>`).join(''):empty('Create your first semester','Start with an empty sheet, then add your roster.'))
 }
 actions.choose=id=>{s.term=s.terms.find((t:any)=>t.id===id);s.page='sheet';return s.render()}
 function expectedActive(){
@@ -44,6 +44,15 @@ actions.term=(id,b)=>{
  await api('/terms/'+id+'/state',{...d,action:b.dataset.action,version:t.version,expectedActive:expectedActive()})
  if(b.dataset.action==='activate')s.term=t
  await saved()
+ })
+}
+actions.deleteTerm=id=>{
+ const t=s.terms.find((t:any)=>t.id===id)
+ if(!t)return
+ form('Delete semester',`<p><strong>${esc(t.year)} · ${esc(t.semester)}</strong></p><p>Permanently deletes this semester and its roster, events, attendance, fines, receipts and share links. This cannot be undone.</p>`+field('reason','Reason'),'Delete semester',async d=>{
+  await api('/terms/'+id,{version:t.version,reason:d.reason},'DELETE')
+  if(s.term?.id===id)s.term=undefined
+  await saved('Semester deleted')
  })
 }
 export function termFields(){
