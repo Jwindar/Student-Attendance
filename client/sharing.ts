@@ -1,4 +1,4 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,select,shell,show,submit,table,title} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,select,shell,show,submit,table,title,studentLabel} from './ui'
 import {state as s,pages,refresh,saved} from './state'
 const path=()=>'/terms/'+s.term.id+'/shares'
 const label=(mode:string)=>mode==='lookup'?'Individual lookup':'Whole sheet'
@@ -42,7 +42,7 @@ actions.code=async()=>{
  const {codeVersions}=await api(path())
  const members=(await Promise.all(['1','2','3','4','officers'].map(g=>api('/terms/'+s.term.id+'/roster?group='+g)))).flatMap(x=>x.members)
  if(!members.length)throw Error('Add students to this semester first.')
- form('Issue private code',select('person','Student',members.map(p=>[p.id,p.name+' · '+p.number]))+'<p>Any previous code for this student will stop working.</p>','Issue code',async d=>{
+ form('Issue private code',select('person','Student',members.map(p=>[p.id,studentLabel(p)]))+'<p>Any previous code for this student will stop working.</p>','Issue code',async d=>{
  const {code}=await api('/terms/'+s.term.id+'/people/'+d.person+'/code',{version:codeVersions[d.person]??0})
  if(!code)throw Error('The code was already issued. Issue a new code to replace it.')
  reveal(code,'Private student code')

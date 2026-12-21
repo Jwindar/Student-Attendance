@@ -4,7 +4,7 @@ import {groups} from '../events/models'
 
 const zero=()=>({opening:0,charges:0,adjustments:0,paid:0,credit:0,transferred:0,due:0,collected:0})
 export type Amounts=ReturnType<typeof zero>
-type Person=Amounts & {id:string,name:string,group:string,summaryOnly:boolean}
+type Person=Amounts & {id:string,name:string,number:string,group:string,summaryOnly:boolean}
 
 function sum(rows:Person[]){
  const result=zero()
@@ -55,7 +55,7 @@ const statement=`WITH RECURSIVE ancestors(obligation_id,term_id) AS (
 ), population AS (
  SELECT person_id FROM memberships WHERE term_id=? UNION SELECT person_id FROM amounts
 )
-SELECT x.person_id id,coalesce(m.name,p.name) name,coalesce(m.group_id,a.fallback) AS "group",
+SELECT x.person_id id,p.number,coalesce(m.name,p.name) name,coalesce(m.group_id,a.fallback) AS "group",
  m.person_id IS NULL summaryOnly,coalesce(a.opening,0) opening,coalesce(a.charges,0) charges,
  coalesce(a.adjustments,0) adjustments,coalesce(a.paid,0) paid,coalesce(a.credit,0) credit,
  coalesce(a.transferred,0) transferred,coalesce(a.due,0) due,coalesce(a.paid,0) collected

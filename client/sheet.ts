@@ -1,4 +1,4 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,notify,options,select,show,title,warn} from './ui'
+import {actions,api,btn,check,el,empty,esc,field,form,modal,money,notify,options,select,show,title,warn,studentLabel} from './ui'
 import {state as s,admin,can,pages,refresh,visible,saved} from './state'
 import {tabs} from './roster'
 import {kindLabel} from './events'
@@ -28,11 +28,11 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>()){
  let total=0
  const rows=data.rows.map((p:any,i:number)=>{
  total+=p.fines||0
- return `<tr data-row="${i}"><td class="pin">${esc(p.name)}</td>`+days.map((d:any)=>d.checks.map((c:any)=>{
+ return `<tr data-row="${i}"><td class="pin">${esc(studentLabel(p))}</td>`+days.map((d:any)=>d.checks.map((c:any)=>{
  const cell=p.cells[c.id]
  if(!cell)return '<td>—</td>'
  const editable=edit&&['open','reopened'].includes(d.state)
- const label=esc([p.name,d.title,kindLabel(c.kind)].join(', '))
+ const label=esc([studentLabel(p),d.title,kindLabel(c.kind)].join(', '))
  return `<td data-cell="${esc(c.id)}" class="${changed.has(p.id+':'+c.id)?'changed':''}"><input type="checkbox" aria-label="${label}" title="${label}" ${cell.value==='checked'?'checked':''} ${editable?'':'disabled'} ${cell.value==='excused'?'hidden':''}>${cell.value==='excused'?(editable?btn('Excused','excused','plain'):'Excused'):''}</td>`
  }).join('')).join('')+'<td class="money">'+money(p.fines)+'</td></tr>'
  }).join('')
@@ -124,7 +124,7 @@ pages.sheet=async v=>{
  if(!loc||!editable||!['open','reopened'].includes(loc.day.state))return
  const {day,person,checkpoint,cell}=loc
  const excused=cell.value==='excused'
- form(excused?'Remove excuse':'Excuse attendance','<p>'+esc(person.name)+' · '+esc(day.title)+'</p>'+field('reason','Reason'),excused?'Set unchecked':'Excuse',v=>{
+ form(excused?'Remove excuse':'Excuse attendance','<p>'+esc(studentLabel(person))+' · '+esc(day.title)+'</p>'+field('reason','Reason'),excused?'Set unchecked':'Excuse',v=>{
  modal.close()
  return write(day,[{person:person.id,checkpoint,version:cell.version,value:excused?'unchecked':'excused',reason:v.reason}])
  })
@@ -158,12 +158,12 @@ pages.sheet=async v=>{
  if(!d)return notify('Choose a single open checkpoint first.')
  const list=data.rows.filter((p:any)=>p.cells[focus]&&p.cells[focus].value!=='excused')
  if(!list.length)return notify('No eligible students')
- const choices=list.map((p:any)=>[p.id,p.name])
+ const choices=list.map((p:any)=>[p.id,studentLabel(p)])
  form('Check a range',select('start','From',choices)+select('end','Through',choices),'Preview',x=>{
  const lo=list.findIndex((p:any)=>p.id===x.start),hi=list.findIndex((p:any)=>p.id===x.end)
  const range=list.slice(Math.min(lo,hi),Math.max(lo,hi)+1).filter((p:any)=>p.cells[focus].value==='unchecked')
  if(!range.length)throw Error('No unchecked students in this range.')
- form('Confirm '+range.length+' checks',range.map((p:any)=>esc(p.name)).join(', '),'Confirm checks',()=>{
+ form('Confirm '+range.length+' checks',range.map((p:any)=>esc(studentLabel(p))).join(', '),'Confirm checks',()=>{
  modal.close();return write(d,range.map((p:any)=>({person:p.id,checkpoint:focus,value:'checked',version:p.cells[focus].version})))
  })
  })

@@ -61,6 +61,9 @@ export function post(db:D1Database,d:Day,actor:Actor,row:Preview,revision:string
    guard(db,`EXISTS(SELECT 1 FROM billing_previews WHERE token=? AND actor=? AND day_id=?
      AND version=? AND checks=? AND expires>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER))`,
      row.token,actor.id,d.id,d.version,row.checks),
+   guard(db,`NOT EXISTS(SELECT 1 FROM assessment_deltas a
+     JOIN obligations o ON o.id=a.obligation_id JOIN terms t ON t.id=o.collection_term_id
+     WHERE a.day_id=? AND a.delta<>0 AND t.state<>'open')`,d.id),
    sql(db,`INSERT INTO adjustments(id,obligation_id,amount,revision_id)
      SELECT ${uuid},obligation_id,delta,? FROM assessment_deltas
      WHERE day_id=? AND obligation_id IS NOT NULL AND delta<>0`,revision,d.id),

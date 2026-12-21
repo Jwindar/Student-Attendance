@@ -9,7 +9,7 @@ type Options={year:string,semester:string,active:boolean,copy:boolean,promote:bo
  retainOfficers:boolean,carry:boolean,includeGraduates:boolean,debtors?:string[],graduates?:string[]}
 type Preview={token:string,digest:string,options:string,stamp:string,summary:string,expires:number}
 type Fourth={id:string,name:string,number:string,officer:number}
-type Debtor={id:string,name:string,balance:number,graduate:number}
+type Debtor={id:string,name:string,number:string,balance:number,graduate:number}
 
 // Memberships are append-only with increasing versions. The same holds for
 // obligations except transfers out, each of which adds an immutable link.
@@ -52,7 +52,7 @@ async function summarize(db:D1Database,source:string,o:Options){
    FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.term_id=? AND m.year=4`,source):[]
  const fourthYears=seniors.map(row=>({...row,officer:!!row.officer,graduate:graduating.has(row.id)}))
  if(fourthYears.filter(row=>row.graduate).length!==graduating.size) error(422,'Choose only fourth years during promotion')
- const rows=await all<Debtor>(db,`SELECT b.person_id id,coalesce(m.name,p.name) name,
+ const rows=await all<Debtor>(db,`SELECT b.person_id id,p.number,coalesce(m.name,p.name) name,
    sum(b.outstanding) balance,m.year IS NULL graduate
    FROM balances b JOIN people p ON p.id=b.person_id LEFT JOIN memberships m
    ON m.person_id=b.person_id AND m.term_id=b.collection_term_id

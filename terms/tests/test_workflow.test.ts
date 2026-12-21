@@ -85,14 +85,15 @@ async function rolloverSetup(year=1){
 }
 
 test('test_linked_debt',async()=>{
- const {db,call,source,path,options,ledger,pay,charge,post,day,version}=await rolloverSetup()
+ const {db,call,source,path,options,ledger,pay,charge,day,version}=await rolloverSetup()
  const preview=await call(path+'preview',options)
- expect(preview.body).toMatchObject({people:1,balance:20000,debtors:[{id:'p',name:'A B',selected:true}]})
+ expect(preview.body).toMatchObject({people:1,balance:20000,debtors:[{id:'p',name:'A B',number:'001',selected:true}]})
  const save=()=>call(path+'confirm',{token:preview.body.token},'POST','confirmed')
  const result=await save()
  expect(result.status).toBe(200)
  expect(await save()).toEqual(result)
  const next=result.body.id
+ expect((await call('/terms/'+next+'/summary')).body.rows).toMatchObject([{id:'p',number:'001'}])
  expect((await call(ledger(source))).body.due).toBe(0)
  await charge(next,35000)
  await pay(next)
@@ -100,7 +101,19 @@ test('test_linked_debt',async()=>{
  expect(await db.prepare('SELECT outstanding FROM balances WHERE term_id=?').bind(source).first('outstanding')).toBe(5000)
  const reopened=(await call(day+'/reopen',{reason:'Correction',version})).body
  expect((await call(day,{version:reopened.version,rates:{student:{FLAT:10000}}},'PATCH')).status).toBe(200)
- await post(day)
+ const {token}=(await call(day+'/finalize/preview',{})).body
+ const confirm=()=>call(day+'/finalize/confirm',{token})
+ const state=async(action:string,version:number)=>{
+   expect((await call('/terms/'+next+'/state',{action,version,reason:'Correction'})).status).toBe(200)
+ }
+ await state('lock',1)
+ expect((await confirm()).status).toBe(409)
+ await state('archive',2)
+ expect((await confirm()).status).toBe(409)
+ expect((await call(ledger(next))).body.due).toBe(40000)
+ await state('unarchive',3)
+ await state('unlock',4)
+ expect((await confirm()).status).toBe(200)
  expect((await call(ledger(next))).body).toMatchObject({due:35000,credit:5000,receipts:[{amount:15000}]})
  expect(await db.prepare('SELECT amount FROM carry_links').first('amount')).toBe(20000)
  expect(await db.prepare('SELECT amount FROM adjustments').first('amount')).toBe(-10000)

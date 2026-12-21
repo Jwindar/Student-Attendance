@@ -2,6 +2,7 @@ import './style.css'
 export const el=<T extends HTMLElement=HTMLElement>(selector:string, parent:ParentNode=document)=>parent.querySelector<T>(selector)!
 export const app=el('#app'), modal=el<HTMLDialogElement>('#modal')
 export const esc=(x:unknown)=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
+export const studentLabel=(p:{name:string,number?:string})=>p.number?p.name+' · '+p.number:p.name
 export const money=(v:number)=>'₱'+Number((v||0)/100).toLocaleString('en-PH',{maximumFractionDigits:2})
 export const stamp=(s:string|number)=>new Date(s).toLocaleString('en-PH',{dateStyle:'medium',timeStyle:'short'})
 export const brand='<div class="brand"><img src="/mark.svg" alt=""> Rollbook</div>'

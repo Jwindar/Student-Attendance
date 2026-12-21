@@ -1,4 +1,4 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,table,title} from './ui'
+import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,table,title,studentLabel} from './ui'
 import {groups,state as s,pages,saved} from './state'
 const kinds=['AM_IN','AM_OUT','PM_IN','PM_OUT']
 export const kindLabel=(k:string)=>k==='UNIFORM'?'Uniform':k==='FLAT'?'Once per day':k.replace('_',' ')
@@ -67,7 +67,7 @@ actions.eligible=async id=>{
  const members=(await api('/terms/'+s.term.id+'/roster')).members
  if(!members.length)throw Error('This semester has no students.')
  const path='/days/'+id+'/eligibility/'
- form('Correct attendance eligibility',select('person','Student',members.map((p:any)=>[p.id,p.name+' · '+p.number]))+select('action','Change',[['include','Include this student'],['exclude','Exclude this student']])+field('reason','Reason'),'Review',async v=>{
+ form('Correct attendance eligibility',select('person','Student',members.map((p:any)=>[p.id,studentLabel(p)]))+select('action','Change',[['include','Include this student'],['exclude','Exclude this student']])+field('reason','Reason'),'Review',async v=>{
  const change=await api(path+'preview',{person:v.person,eligible:v.action==='include',reason:v.reason,version:days.find(d=>d.id===id).version})
  form('Review eligibility','<p>Group '+esc(change.group)+' · Maximum potential charge '+money(change.maximum)+'</p><p>Exact changes will be reviewed at finalization.</p>','Confirm',async()=>{
  await api(path+'confirm',{token:change.token});await saved('Eligibility updated')

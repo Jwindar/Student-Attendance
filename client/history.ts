@@ -1,4 +1,4 @@
-import {api,actions,btn,el,esc,field,form,modal,money,notify,select,show,stamp,table,title} from './ui'
+import {api,actions,btn,el,esc,field,form,modal,money,notify,select,show,stamp,table,title,studentLabel} from './ui'
 import {admin,state as s,pages,saved} from './state'
 import {tabs} from './roster'
 import {grid} from './sheet'
@@ -21,7 +21,7 @@ pages.history=async v=>{
  actions.filterLog=async()=>{
  const sheet=await api(base.replace('/history','/sheet'))
  const all=[['','All']]
- form('History filters',select('day','Event',[...all,...sheet.days.map((d:any)=>[d.id,d.date+' · '+d.title])],filters.day)+select('person','Student',[...all,...sheet.rows.map((p:any)=>[p.id,p.name])],filters.person)+field('date','Edit date (UTC)',filters.date,'date','')+select('source','Action',[...all,...['manual','import','restore','undo'].map(i=>[i,i])],filters.source)+btn('Clear filters','clearLog'),'Apply',async d=>{
+ form('History filters',select('day','Event',[...all,...sheet.days.map((d:any)=>[d.id,d.date+' · '+d.title])],filters.day)+select('person','Student',[...all,...sheet.rows.map((p:any)=>[p.id,studentLabel(p)])],filters.person)+field('date','Edit date (UTC)',filters.date,'date','')+select('source','Action',[...all,...['manual','import','restore','undo'].map(i=>[i,i])],filters.source)+btn('Clear filters','clearLog'),'Apply',async d=>{
  cursors=[];filters=Object.fromEntries(Object.entries(d).filter(([,value])=>!!value));selected='';modal.close();await pages.history(v)
  })
  }
@@ -76,7 +76,7 @@ pages.history=async v=>{
  const result=await api(path+'preview',{term:s.term.id,group:s.group})
  form('Review restoration','<p>'+esc(result.count)+' checks to restore · '+esc(result.skipped)+' skipped · Estimated change '+money(result.delta)+'</p><p>Restoring creates a new revision. Receipts are preserved.</p>'+(result.flags||[]).map((message:string)=>'<p>'+esc(message)+'</p>').join('')+
   table(['Student','Check','Restore to'],(result.affected||[]).map((a:any)=>[
-    rows.find((p:any)=>p.id===a.person)?.name||data.sheet.rows.find((p:any)=>p.id===a.person)?.name||a.person,
+    studentLabel(data.sheet.rows.find((p:any)=>p.id===a.person)||{name:a.person}),
     data.sheet.days.flatMap((d:any)=>d.checkpoints).find((c:any)=>c.id===a.checkpoint)?.kind||a.checkpoint,a.value].map(esc)))+
   field('reason','Reason for restoring'),'Restore',async d=>{
  await api(path+'confirm',{token:result.token,reason:d.reason});selected='';await saved('Version restored')

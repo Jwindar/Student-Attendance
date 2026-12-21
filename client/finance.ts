@@ -1,4 +1,4 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,show,stamp,table,title} from './ui'
+import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,show,stamp,table,title,studentLabel} from './ui'
 import {state as s,admin,can,pages,saved,visible,groups} from './state'
 import {termFields} from './admin'
 import {report} from './download'
@@ -20,7 +20,7 @@ pages.summary=async v=>{
  '<div class="cards">'+[['Current fines',totals.charges+totals.adjustments],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
  '<div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
  '<input id="balanceSearch" type="search" aria-label="Search student balances" placeholder="Search student balances">'+
- (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(p.name),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
+ (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(studentLabel(p)),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
  '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
  el<HTMLInputElement>('#balanceSearch',v).oninput=e=>{
  const query=(e.target as HTMLInputElement).value.trim().toLowerCase()
@@ -36,7 +36,7 @@ pages.summary=async v=>{
  const p=rows.find((p:any)=>p.id===id)
  if(due!==p.due||credit!==p.credit){await s.render();throw Error('Balance changed. Review the updated summary.')}
  const key=crypto.randomUUID()
- form('Record payment','<p>'+esc(p.name)+' · '+money(p.due)+' due</p>'+field('amount','Amount in pesos',p.due/100,'number','min="0.01" step="0.01" max="'+p.due/100+'" required')+field('reference','Receipt reference'),'Record payment',async d=>{
+ form('Record payment','<p>'+esc(studentLabel(p))+' · '+money(p.due)+' due</p>'+field('amount','Amount in pesos',p.due/100,'number','min="0.01" step="0.01" max="'+p.due/100+'" required')+field('reference','Receipt reference'),'Record payment',async d=>{
  await api(path,{version,amount:Math.round(+d.amount*100),reference:d.reference,collectedAt},'POST',key)
  await saved('Payment recorded')
  })
@@ -44,7 +44,7 @@ pages.summary=async v=>{
  actions.ledger=async id=>{
  const p=rows.find((p:any)=>p.id===id)
  const {receipts,version,due,credit}=await api(base()+'/people/'+id+'/receipts')
- show('Payment ledger','<p>'+esc(p.name)+' · '+money(due)+' due · '+money(credit)+' credit for review</p>'+table(['Date','Receipt','Collector','Amount',''],receipts.map((r:any)=>[esc(stamp(r.collectedAt)),esc(r.reference),esc(r.collector),money(r.amount),r.reversed?'Reversed':pay?btn('Reverse','reverse:'+r.id,'danger'):''])),true)
+ show('Payment ledger','<p>'+esc(studentLabel(p))+' · '+money(due)+' due · '+money(credit)+' credit for review</p>'+table(['Date','Receipt','Collector','Amount',''],receipts.map((r:any)=>[esc(stamp(r.collectedAt)),esc(r.reference),esc(r.collector),money(r.amount),r.reversed?'Reversed':pay?btn('Reverse','reverse:'+r.id,'danger'):''])),true)
  actions.reverse=id=>{
  const key=crypto.randomUUID()
  form('Reverse payment',field('reason','Correction reason'),'Confirm reversal',async d=>{
@@ -97,7 +97,7 @@ actions.rollover=()=>form('Copy a semester',select('source','Copy from an open s
  if(data.copy&&data.promote&&fourth.length&&graduates===undefined)return chooseGraduates()
  actions.graduation=chooseGraduates
  const list:any[]=x.debtors||[]
- const choices=list.length?table(['Carry','Student','Placement','Amount'],list.map(p=>[check('debtor_'+p.id,'',p.selected),esc(p.name),p.graduate?'Summary only':'Roster',money(p.balance)])):''
+ const choices=list.length?table(['Carry','Student','Placement','Amount'],list.map(p=>[check('debtor_'+p.id,'',p.selected),esc(studentLabel(p)),p.graduate?'Summary only':'Roster',money(p.balance)])):''
  form('Review new semester',(fourth.length&&data.promote?btn('Review fourth years','graduation'):'')+'<p>'+esc(x.people)+' students · '+esc(x.graduates)+' graduating · '+money(x.balance)+' carried forward</p><p>'+esc(x.excludedCount)+' people with unpaid balances staying in the original semester · '+money(x.excludedBalance)+'</p><p>Events, checks, receipts and public links stay in the original semester.</p>'+choices+'<p id="debtNote"></p>','Create semester',async values=>{
  if(list.some(p=>!!values['debtor_'+p.id]!==!!p.selected)){
   await preview(list.filter(p=>values['debtor_'+p.id]).map(p=>p.id))
@@ -107,7 +107,7 @@ actions.rollover=()=>form('Copy a semester',select('source','Copy from an open s
  },true)
  const inputs=Array.from(modal.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
  inputs.forEach((box,i)=>{
-  box.setAttribute('aria-label','Carry balance for '+list[i].name)
+  box.setAttribute('aria-label','Carry balance for '+studentLabel(list[i]))
   box.onchange=()=>{
    const changed=inputs.some((b,n)=>b.checked!==!!list[n].selected)
    el('button[type=submit]',modal).textContent=changed?'Review changes':'Create semester'
