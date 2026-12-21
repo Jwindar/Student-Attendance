@@ -10,13 +10,15 @@ button,input,textarea,select{font:inherit;color:inherit;border-radius:8px;min-he
 input,textarea,select{min-width:0}
 textarea{min-height:100px;resize:vertical}
 button{display:inline-flex;gap:6px;align-items:center;justify-content:center;font-weight:600;font-size:13.5px;cursor:pointer;transition:.15s}
-button:hover{background:#e8f3ed;border-color:#98b8ac}
 :focus-visible{outline:3px solid #d69b39;outline-offset:2px}
 button:disabled{cursor:default;opacity:.55}
 button.primary{background:var(--green);color:white;border-color:var(--green)}
-button.primary:hover{background:#084c3c}
 button.plain{background:transparent;border-color:transparent}
+@media(hover:hover){
+button:hover{background:#e8f3ed;border-color:#98b8ac}
+button.primary:hover{background:#084c3c}
 button.plain:hover{background:#ecf2ef}
+}
 button.danger,.error{color:#a13922}
 input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--ink);cursor:pointer;vertical-align:middle}
 label{font-weight:600;font-size:13.5px;display:grid;gap:5px}
@@ -107,6 +109,8 @@ dialog .sheet{max-height:52vh}
 @media(max-width:850px){
 button,input,textarea,select{min-height:40px}
 .shell,.gate{display:block}aside{padding:12px;gap:12px;position:relative}
+.sidebar-toggle{display:none}
+.shell.collapsed aside{display:flex}
 .shell:has(.sheet-page){height:auto;overflow:visible}
 .shell:has(.sheet-page)>section{height:auto}
 .public-shell{height:auto;overflow:visible}

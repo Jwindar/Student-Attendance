@@ -48,10 +48,16 @@ async function render(){
  if(!s.term&&admin()&&!['settings','accounts'].includes(s.page))s.page='terms'
  if(!allowed.includes(s.page))s.page=allowed[0]
  const toggle=`<button type="button" class="plain sidebar-toggle" data-do="toggleSidebar" aria-label="Toggle sidebar" aria-expanded="${!s.collapsed}" title="${s.collapsed?'Expand sidebar':'Minimize sidebar'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>`
+ const navScroll=app.querySelector('nav')?.scrollLeft??0
  app.innerHTML=`<div class="shell${s.collapsed?' collapsed':''}"><aside>${brand}<nav>${allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')}</nav>
  <div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside>
  <section style="min-width:0"><header class="spread"><div class="row">${toggle}<strong>${esc(s.department||'Student attendance')}</strong></div><div class="row"><span id="sync" role="status"></span>${s.term?`<select id="semester" aria-label="Semester">${options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)}</select>`:''}</div></header>
  <div id="view" class="content${s.page==='sheet'?' sheet-page':''}"></div></section></div>`
+ const navEl=app.querySelector<HTMLElement>('nav')
+ if(navEl){
+  navEl.scrollLeft=navScroll
+  navEl.querySelector('button.active')?.scrollIntoView({inline:'nearest',block:'nearest'})
+ }
  renderPending()
  if(s.term)el<HTMLSelectElement>('#semester').onchange=e=>{s.term=terms.find((t:any)=>t.id===(e.target as HTMLSelectElement).value);refresh()}
  const view=el('#view')

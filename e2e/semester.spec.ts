@@ -299,6 +299,7 @@ async function setupOwner(page:import('@playwright/test').Page){
 test('phone keeps non-graduating fourth years and promotes only eligible classes',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  const {field,click}=await setupOwner(page)
+ await expect(page.getByRole('button',{name:'Toggle sidebar'})).toBeHidden()
  await click('Roster')
  await click('Fourth Year')
  await click('Paste list')
@@ -307,6 +308,8 @@ test('phone keeps non-graduating fourth years and promotes only eligible classes
  await click('Confirm addition')
  await expect(page.locator('tbody')).toContainText('0005')
  await click('Semesters')
+ await expect(page.locator('nav button.active')).toHaveCount(1)
+ expect(await page.locator('nav').evaluate(n=>n.scrollLeft)).toBeGreaterThan(0)
  await click('＋ New semester')
  await click('Copy a previous semester…')
  await field('semester').selectOption('Second Semester')
