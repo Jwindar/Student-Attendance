@@ -51,10 +51,50 @@ pages.summary=async v=>{
  modal.close()
  })
 }
-actions.rollover=()=>form('Copy a semester',select('source','Copy from',s.terms.map((t:any)=>[t.id,t.year+' · '+t.semester]),s.term.id)+termFields()+check('copy','Copy previous roster',true)+check('promote','Promote year levels')+check('retainOfficers','Retain officers',true)+check('carry','Carry forward unpaid obligations')+check('includeGraduates','Include debts for people outside the new roster'),'Review semester',async d=>{
+actions.rollover=()=>form('Copy a semester',select('source','Copy from an open semester',s.terms.filter((t:any)=>t.state==='open').map((t:any)=>[t.id,t.year+' · '+t.semester]),s.term.id)+termFields()+check('copy','Copy previous roster',true)+check('promote','Promote years 1–3 and review fourth years')+check('retainOfficers','Retain officers',true)+check('carry','Carry forward unpaid obligations')+check('includeGraduates','Include debts for people outside the new roster'),'Review semester',async d=>{
+ if(!d.source)throw Error('Open a source semester before copying.')
+ if(d.promote&&!d.copy)throw Error('Select Copy previous roster to promote year levels.')
  const path='/terms/'+d.source+'/rollover/'
- const x=await api(path+'preview',{year:d.year,semester:d.semester,active:!!d.active,copy:!!d.copy,promote:!!d.promote,retainOfficers:!!d.retainOfficers,carry:!!d.carry,includeGraduates:!!d.includeGraduates})
- form('Review new semester','<p>'+esc(x.people)+' students · '+esc(x.graduates)+' graduating · '+money(x.balance)+' carried forward</p><p>Events, checks, receipts and public links stay in the original semester.</p>','Create semester',async()=>{
+ const data={year:d.year,semester:d.semester,active:!!d.active,copy:!!d.copy,promote:!!d.promote,retainOfficers:!!d.retainOfficers,carry:!!d.carry,includeGraduates:!!d.includeGraduates}
+ let graduates:string[]|undefined
+ const preview=async(debtors?:string[])=>{
+ const x=await api(path+'preview',{...data,graduates,debtors})
+ const fourth:any[]=x.fourthYears||[]
+ const chooseGraduates=()=>{
+  form('Review fourth years','<p>Check only students who graduated. Everyone else stays in Fourth Year'+(data.retainOfficers?' or Officers':'')+'. You can review unpaid balances in the next step.</p>'+
+  table(['Graduated','Student','Student ID','If continuing'],fourth.map(p=>[check('grad_'+p.id,'',graduates?.includes(p.id)??p.graduate),esc(p.name),esc(p.number),p.officer&&data.retainOfficers?'Officers':'Fourth Year']))+
+  '<p id="gradNote" role="status"></p>','Review roster and balances',async values=>{
+   graduates=fourth.filter(p=>values['grad_'+p.id]).map(p=>p.id)
+   await preview()
+  },true)
+  const boxes=Array.from(modal.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
+  const update=()=>{
+   const count=boxes.filter(b=>b.checked).length
+   el('#gradNote',modal).textContent=(fourth.length-count)+' continuing · '+count+' graduating'
+  }
+  boxes.forEach((box,i)=>{box.setAttribute('aria-label','Graduated · '+fourth[i].name+' · '+fourth[i].number);box.onchange=update})
+  update()
+ }
+ if(data.copy&&data.promote&&fourth.length&&graduates===undefined)return chooseGraduates()
+ actions.graduation=chooseGraduates
+ const list:any[]=x.debtors||[]
+ const choices=list.length?table(['Carry','Student','Placement','Amount'],list.map(p=>[check('debtor_'+p.id,'',p.selected),esc(p.name),p.graduate?'Summary only':'Roster',money(p.balance)])):''
+ form('Review new semester',(fourth.length&&data.promote?btn('Review fourth years','graduation'):'')+'<p>'+esc(x.people)+' students · '+esc(x.graduates)+' graduating · '+money(x.balance)+' carried forward</p><p>'+esc(x.excludedCount)+' people with unpaid balances staying in the original semester · '+money(x.excludedBalance)+'</p><p>Events, checks, receipts and public links stay in the original semester.</p>'+choices+'<p id="debtNote"></p>','Create semester',async values=>{
+ if(list.some(p=>!!values['debtor_'+p.id]!==!!p.selected)){
+  await preview(list.filter(p=>values['debtor_'+p.id]).map(p=>p.id))
+  return
+ }
  const term=await api(path+'confirm',{token:x.token});s.term={id:term.id};await saved('Semester created')
+ },true)
+ const inputs=Array.from(modal.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
+ inputs.forEach((box,i)=>{
+  box.setAttribute('aria-label','Carry balance for '+list[i].name)
+  box.onchange=()=>{
+   const changed=inputs.some((b,n)=>b.checked!==!!list[n].selected)
+   el('button[type=submit]',modal).textContent=changed?'Review changes':'Create semester'
+   el('#debtNote',modal).textContent=changed?'Selected balance '+money(inputs.reduce((sum,b,n)=>sum+(b.checked?list[n].balance:0),0)):'' 
+  }
  })
+ }
+ await preview()
 })

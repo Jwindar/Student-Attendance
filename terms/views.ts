@@ -1,3 +1,4 @@
+import {rollover} from './rollover'
 import type {Env,Change} from '../core/models'
 import {all,error,first,guard,record,replay,sql} from '../core/services'
 import {accessGuard,admin,authorize,csrf,user} from '../accounts/services'
@@ -13,6 +14,8 @@ export async function terms(req:Request,env:Env,path:string){
    const rows=await all<Term>(db,'SELECT * FROM terms ORDER BY active DESC,year DESC,semester DESC')
    return {terms:rows.map(row=>({...row,active:!!row.active}))}
  }
+ const move=path.match(/^\/terms\/([\w-]+)\/rollover\/(preview|confirm)$/)
+ if(move && req.method==='POST') return rollover(req,db,actor,move[1],move[2])
  const target=path.match(/^\/terms\/([\w-]+)\/state$/)?.[1]
  if(req.method!=='POST'||(!target && path!=='/terms')) error(404,'Unknown route')
  admin(actor)

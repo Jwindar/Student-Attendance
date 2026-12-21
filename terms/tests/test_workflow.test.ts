@@ -55,3 +55,117 @@ test('activation accepts null when no term is active',async()=>{
  expect((await call(path,{...change,expectedActive:{id:a.body.id}})).status).toBe(422)
  expect((await call(path,{...change,expectedActive:null})).status).toBe(200)
 })
+
+async function rolloverSetup(year=1){
+ const {db,call}=await fixture()
+ const source=(await call('/terms',{year:'2026',semester:'1',active:true})).body.id
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','001','A','B','A B')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',?,0,'A B')").bind(source,year).run()
+ const post=async(day:string)=>{
+   const {token}=(await call(day+'/finalize/preview',{})).body
+   const saved=await call(day+'/finalize/confirm',{token})
+   expect(saved.status).toBe(200)
+   return saved.body.version
+ }
+ async function charge(term:string,amount:number){
+   const settings={title:'Test',date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{student:{FLAT:amount}}}
+   const day='/days/'+(await call('/terms/'+term+'/days',settings)).body.id
+   await call(day+'/open',{version:1})
+   return {day,version:await post(day)}
+ }
+ const {day,version}=await charge(source,20000)
+ const path='/terms/'+source+'/rollover/'
+ const options={year:'2026',semester:'2',active:true,copy:true,promote:true,retainOfficers:false,carry:true,includeGraduates:true}
+ const ledger=(term:string)=>'/terms/'+term+'/people/p/receipts'
+ const pay=async(term:string)=>{
+   const version=(await call(ledger(term))).body.version
+   expect((await call(ledger(term),{version,amount:15000,reference:'001',collectedAt:'2026-12-21T01:30:00Z'})).status).toBe(200)
+ }
+ return {db,call,source,path,options,ledger,pay,charge,post,day,version}
+}
+
+test('test_linked_debt',async()=>{
+ const {db,call,source,path,options,ledger,pay,charge,post,day,version}=await rolloverSetup()
+ const preview=await call(path+'preview',options)
+ expect(preview.body).toMatchObject({people:1,balance:20000,debtors:[{id:'p',name:'A B',selected:true}]})
+ const save=()=>call(path+'confirm',{token:preview.body.token},'POST','confirmed')
+ const result=await save()
+ expect(result.status).toBe(200)
+ expect(await save()).toEqual(result)
+ const next=result.body.id
+ expect((await call(ledger(source))).body.due).toBe(0)
+ await charge(next,35000)
+ await pay(next)
+ expect((await call(ledger(next))).body.due).toBe(40000)
+ expect(await db.prepare('SELECT outstanding FROM balances WHERE term_id=?').bind(source).first('outstanding')).toBe(5000)
+ const reopened=(await call(day+'/reopen',{reason:'Correction',version})).body
+ expect((await call(day,{version:reopened.version,rates:{student:{FLAT:10000}}},'PATCH')).status).toBe(200)
+ await post(day)
+ expect((await call(ledger(next))).body).toMatchObject({due:35000,credit:5000,receipts:[{amount:15000}]})
+ expect(await db.prepare('SELECT amount FROM carry_links').first('amount')).toBe(20000)
+ expect(await db.prepare('SELECT amount FROM adjustments').first('amount')).toBe(-10000)
+})
+
+test('rollover respects graduation, debtor choices, permissions and intervening payments',async()=>{
+ const {db,call,source,path,options,pay}=await rolloverSetup(4)
+ expect((await (await fixture('officer')).call(path+'preview',options)).status).toBe(403)
+ const preview=async(extra={})=>(await call(path+'preview',{...options,graduates:['p'],...extra})).body
+ expect(await preview({debtors:[]})).toMatchObject({balance:0,people:0,graduates:1})
+ expect(await preview({includeGraduates:false})).toMatchObject({balance:0,excludedCount:1,excludedBalance:20000})
+ const {token}=await preview()
+ expect((await (await fixture()).call(path+'confirm',{token})).status).toBe(409)
+ await pay(source)
+ expect((await call(path+'confirm',{token})).status).toBe(409)
+ const fresh=await preview({debtors:['p']})
+ expect(fresh.balance).toBe(5000)
+ const saved=await call(path+'confirm',{token:fresh.token})
+ expect(saved.status).toBe(200)
+ expect(await db.prepare('SELECT count(*) n FROM memberships WHERE term_id=?').bind(saved.body.id).first('n')).toBe(0)
+ expect((await call(path+'confirm',{token:fresh.token})).status).toBe(409)
+})
+
+test('mixed fourth years stay in year four unless explicitly graduating, independent of debt',async()=>{
+ const {db,call,source,path,options}=await rolloverSetup(4)
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('q','002','C','D','C D')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'q',4,1,'C D')").bind(source).run()
+ const preview=async(extra={})=>(await call(path+'preview',{...options,retainOfficers:true,includeGraduates:false,...extra})).body
+ expect(await preview()).toMatchObject({people:2,graduates:0,balance:20000,
+   fourthYears:[{id:'p',number:'001',graduate:false},{id:'q',officer:true,graduate:false}]})
+ expect(await preview({graduates:['q']})).toMatchObject({people:1,balance:20000,debtors:[{id:'p',graduate:false}]})
+ const move=await preview({graduates:['p']})
+ expect(move).toMatchObject({people:1,graduates:1,excludedCount:1,excludedBalance:20000,fourthYears:[{graduate:true},{graduate:false}]})
+ const saved=await call(path+'confirm',{token:move.token})
+ expect(saved.status).toBe(200)
+ expect((await db.prepare('SELECT person_id,year,officer FROM memberships WHERE term_id=?').bind(saved.body.id).all()).results)
+   .toEqual([{person_id:'q',year:4,officer:1}])
+})
+
+test('copy without promotion preserves year and counts all omitted debt',async()=>{
+ const {db,call,path,options}=await rolloverSetup(3)
+ const copy={...options,promote:false,carry:false}
+ expect((await call(path+'preview',{...copy,graduates:['p']})).status).toBe(422)
+ const preview=(await call(path+'preview',copy)).body
+ expect(preview).toMatchObject({fourthYears:[],graduates:0,excludedBalance:20000,excludedCount:1})
+ const saved=await call(path+'confirm',{token:preview.token})
+ expect(await db.prepare('SELECT year FROM memberships WHERE term_id=?').bind(saved.body.id).first('year')).toBe(3)
+})
+
+test('large preview stores choices separately and replays the confirmed move',async()=>{
+ const {db,call,source,path,options}=await rolloverSetup(4)
+ await db.prepare(`INSERT INTO people(id,number,surname,given,name)
+   WITH RECURSIVE nums(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM nums WHERE n<750)
+   SELECT 'extra'||n,'N'||n,'Test','Person','Test Person '||n FROM nums`).run()
+ await db.prepare(`INSERT INTO memberships(term_id,person_id,year,officer,name)
+   SELECT ?,id,4,0,name FROM people WHERE id LIKE 'extra%'`).bind(source).run()
+ const peek=()=>call(path+'preview',{...options,graduates:['extra1','extra750']},'POST','peek')
+ const preview=await peek()
+ expect(preview.body.fourthYears).toHaveLength(751)
+ expect(preview.body.people).toBe(749)
+ expect(await peek()).toEqual(preview)
+ expect(Number(await db.prepare('SELECT length(summary) n FROM rollover_previews').first('n'))).toBeLessThan(500)
+ const save=()=>call(path+'confirm',{token:preview.body.token},'POST','large')
+ const saved=await save()
+ expect(saved.status).toBe(200)
+ expect(await db.prepare('SELECT count(*) n FROM rollover_choices').first('n')).toBe(0)
+ expect(await save()).toEqual(saved)
+})

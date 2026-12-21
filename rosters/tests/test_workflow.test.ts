@@ -61,5 +61,6 @@ it('replays after preview cleanup and compares names containing commas',async()=
 it('promotes eligible years only',()=>{
  const options={promote:true,retainOfficers:false}
  expect(promoted({year:3,officer:1},options)).toEqual({year:4,officer:0})
- expect(promoted({year:4,officer:1},options)).toBeNull()
+ expect(promoted({year:4,officer:1},options)).toEqual({year:4,officer:0})
+ expect(promoted({year:4,officer:1},{...options,graduate:true})).toBeNull()
 })

@@ -13,7 +13,7 @@ import { error } from '../core/services'
 export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(req.method==='GET' && path==='/health') return {ok:true}
   if(/^\/(session|sessions|setup|accounts)(\/|$)/.test(path)) return accounts(req,env,path)
-  if(/^\/terms(?:\/[\w-]+\/state)?$/.test(path)) return terms(req,env,path)
+  if(/^\/terms(?:\/[\w-]+\/(?:state|rollover\/(?:preview|confirm)))?$/.test(path)) return terms(req,env,path)
   if(/^\/terms\/[\w-]+\/roster(?:\/[\w-]+)?$/.test(path)) return roster(req,env,path)
   if(/^\/(settings|terms\/[\w-]+\/days|days\/[\w-]+(?:\/(?:open|eligibility\/(?:preview|confirm)))?)$/.test(path)) return events(req,env,path)
   if(/^\/(terms\/[\w-]+\/groups\/[\w-]+\/sheet|days\/[\w-]+\/checks)$/.test(path)) return attendance(req,env,path)

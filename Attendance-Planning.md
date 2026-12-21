@@ -94,7 +94,7 @@ Proposed scope: each saved action creates a revision, with grouped display for c
 
 ## 4. Semesters and finances
 
-Each academic year and semester owns its rosters, events, attendance, charges, payments, history, links and summary. Open the active semester by default. Admins can start empty or copy a roster, bulk-promote year levels, retain or reassign officers, choose carryover and set the active term. Preview graduating fourth years and exceptions before promotion. Do not copy checks, events, payments or links. Archive for read-only access. Lock to prevent changes including imports and restores. Admin unlocking or reopening requires a recorded reason.
+Each academic year and semester owns its rosters, events, attendance, charges, payments, history, links and summary. Open the active semester by default. Admins can start empty or copy a roster, bulk-promote year levels, retain or reassign officers, choose carryover and set the active term. Preview every fourth year before promotion. Only explicitly selected graduates leave the roster. Continuing students remain in fourth year or Officers. Choose debts separately, including optional summary-only graduates. Do not copy checks, events, payments or links. Archive for read-only access. Lock to prevent changes including imports and restores. Admin unlocking or reopening requires a recorded reason.
 
 Enter students individually or paste tab-separated ID, surname, given names, middle initial (optional) into a selected group. Preview duplicate IDs and missing required fields across all groups. Preserve IDs as text. Reassignment moves one membership without duplicating the student. Keep previous terms unchanged.
 

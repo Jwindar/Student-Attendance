@@ -59,7 +59,7 @@ export function allocate(db:D1Database,{term,person}:Ledger,id:string,amount:num
    sql(db,`INSERT INTO allocations(receipt_id,obligation_id,amount)
     SELECT ?,id,min(outstanding,?-prior) FROM (
       SELECT b.id,b.outstanding,coalesce(sum(b.outstanding) OVER
-       (ORDER BY d.date,b.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) prior
+       (ORDER BY b.term_id=b.collection_term_id,d.date,b.id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0) prior
       FROM balances b JOIN days d ON d.id=b.day_id
       WHERE b.collection_term_id=? AND b.person_id=? AND b.outstanding>0
     ) WHERE prior<?`,id,amount,term,person,amount),
