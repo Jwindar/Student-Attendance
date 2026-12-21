@@ -122,23 +122,28 @@ export async function confirm(db:D1Database,a:Actor,d:Day,token:unknown,key:stri
  return {...result,count:p.count}
 }
 
+// Published imports outlive the private staging tables, including after recovery.
+const publishedCells=`FROM revisions r JOIN changes h ON h.revision_id=r.revision_id
+ AND h.kind='cell' AND h.after_json->>'$.source'='import'
+ AND h.after_json->>'$.dayId'=r.resource_id AND r.scope='sheet:'||(h.after_json->>'$.termId')`
+
 export async function batches(db:D1Database,a:Actor,d:Day){
  const groups=JSON.stringify(a.groups)
  const batches=await all<{revisionId:string,time:string,actor:string,count:number,undone:number}>(db,
-   `SELECT r.revision_id revisionId,r.created_at time,a.name actor,i.count,u.batch IS NOT NULL undone
-   FROM import_previews i JOIN operations o USING(op) JOIN revisions r ON r.revision_id=o.published
+   `SELECT r.revision_id revisionId,r.created_at time,a.name actor,count(*) count,u.batch IS NOT NULL undone
+   ${publishedCells}
    JOIN accounts a ON a.id=r.actor LEFT JOIN import_undos u ON u.batch=r.revision_id
-   WHERE i.day_id=? AND i.count>0 AND (?='admin' OR r.actor=?)
+   WHERE r.resource_id=? AND r.scope=? AND (?='admin' OR r.actor=?)
    AND (?='[]' OR NOT EXISTS(SELECT 1`+ownership+`r.revision_id
    AND (m.group_id NOT IN (SELECT value FROM json_each(?)) OR e.group_id NOT IN (SELECT value FROM json_each(?)))))
-   ORDER BY r.seq DESC LIMIT 50`,d.id,a.role,a.id,groups,groups,groups)
+   GROUP BY r.revision_id ORDER BY r.seq DESC LIMIT 50`,d.id,'sheet:'+d.term_id,a.role,a.id,groups,groups,groups)
  return {batches:batches.map(b=>({...b,undone:!!b.undone}))}
 }
 
 export async function undo(db:D1Database,a:Actor,id:string,why:unknown,key:string){
  const reason=label(why,500)
- const p=await first<{day_id:string,actor:string,count:number}>(db,`SELECT day_id,actor,count
-   FROM operations JOIN import_previews USING(op) WHERE published=?`,id)
+ const p=await first<{day_id:string,actor:string,count:number}>(db,`SELECT r.resource_id day_id,r.actor,count(*) count
+   ${publishedCells} WHERE r.revision_id=? GROUP BY r.revision_id`,id)
  if(!p||!p.count||a.role!=='admin'&&a.id!==p.actor) error(403,'Batch unavailable')
  const d=await day(db,p.day_id)
  const rows=await batchCells(db,a,id)

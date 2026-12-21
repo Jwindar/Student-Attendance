@@ -1,1 +1,1 @@
-BOOTSTRAP_SECRET="replace-with-a-long-random-private-value"
+BOOTSTRAP_SECRET=""

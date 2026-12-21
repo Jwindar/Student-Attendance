@@ -71,3 +71,18 @@ test('setup replay returns a receipt without another session',async()=>{
   const path='accounts/'+created.body.user.id
   expect((await call(path,{role:'officer',version:1,permissions:['read']},created.cookie,'PATCH')).status).toBe(422)
 })
+
+test('sample or short setup secrets cannot activate a fresh installation',async()=>{
+ for(const secret of ['','admin','replace-with-a-long-random-private-value']){
+  const response=await worker.fetch(request('setup',{...admin,secret}),{DB:env.DB,BOOTSTRAP_SECRET:secret})
+  expect(response.status).toBe(403)
+ }
+})
+
+test('expired sessions cannot read accounts or open a semester',async()=>{
+ const {cookie}=await call('setup',admin)
+ await env.DB.prepare('UPDATE sessions SET expires=0').run()
+ expect((await call('session',undefined,cookie)).body.user).toBeNull()
+ expect((await call('accounts',undefined,cookie)).status).toBe(401)
+ expect((await call('terms',{year:'2026',semester:'1'},cookie)).status).toBe(401)
+})

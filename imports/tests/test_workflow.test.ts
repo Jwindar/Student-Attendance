@@ -61,3 +61,17 @@ it('resumes a private interrupted preview without duplicating chunks or acceptin
  expect((await confirm(resumed.body.token)).body.count).toBe(1)
  expect(await db.prepare('SELECT count(*) n FROM chunks WHERE op=?').bind(op).first('n')).toBe(0)
 })
+
+it('lists and undoes published imports after recovery without preview metadata',async()=>{
+ const {db,call,base,preview,confirm}=await setup()
+ const {revisionId}=(await confirm((await preview(['08:00','10:00'])).token)).body
+ await db.batch(['chunks','import_previews','operations'].map(table=>db.prepare('DELETE FROM '+table)))
+ const undo='/imports/'+revisionId+'/undo'
+ const other=await fixture('officer')
+ expect((await other.call(base)).body.batches).toEqual([])
+ expect((await other.call(undo,{reason:'wrong file'})).status).toBe(403)
+ const restored=await fixture()
+ expect((await restored.call(base)).body.batches).toMatchObject([{revisionId,count:2,undone:false}])
+ expect((await restored.call(undo,{reason:'wrong file'})).body).toMatchObject({restored:2,skipped:0})
+ expect((await call(base)).body.batches).toMatchObject([{revisionId,count:2,undone:true}])
+})

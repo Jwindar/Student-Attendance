@@ -21,3 +21,22 @@ test('browser encryption and isolated SQLite recovery preserve literal values',a
  assert.throws(()=>decode(input,'synthetic passphrase'))
  assert.throws(()=>makeSql([{...page,table:'sessions'}]))
 })
+
+test('owner setup on a fresh recovery database does not conflict with older setup history',()=>{
+ const db=new DatabaseSync(':memory:')
+ db.exec("CREATE TABLE revisions(scope,seq,actor,UNIQUE(scope,seq)); INSERT INTO revisions VALUES('bootstrap',1,'new')")
+ db.exec(makeSql([{table:'revisions',rows:[{scope:'bootstrap',seq:1,actor:'old'},{scope:'bootstrap',seq:2,actor:'previous'}]}]))
+ assert.deepEqual(db.prepare('SELECT seq FROM revisions ORDER BY seq').all().map(r=>r.seq),[1,2,3])
+ db.close()
+})
+
+test('large enrollment history restores without oversized SQL or split Unicode',()=>{
+ const db=new DatabaseSync(':memory:')
+ db.exec('CREATE TABLE changes (revision_id,ordinal,after_json,PRIMARY KEY(revision_id,ordinal))')
+ const after_json=JSON.stringify(Array(3000).fill({name:"O'Neil 🎓",personId:'test-0001'}))
+ const sql=makeSql([{table:'changes',rows:[{revision_id:'r',ordinal:0,after_json}]}])
+ for(const line of sql.split('\n'))assert.ok(Buffer.byteLength(line)<99000)
+ db.exec(sql)
+ assert.equal(db.prepare('SELECT after_json FROM changes').get().after_json,after_json)
+ db.close()
+})

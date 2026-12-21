@@ -52,7 +52,8 @@ export async function accounts(req:Request,env:Env,path:string) {
       if(!prior) error(409,'Setup already completed')
     }
     await throttle(req,db,'setup')
-    if(!env.BOOTSTRAP_SECRET || typeof input.secret!=='string' ||
+    if(!env.BOOTSTRAP_SECRET || env.BOOTSTRAP_SECRET.trim().length<16 ||
+      env.BOOTSTRAP_SECRET==='replace-with-a-long-random-private-value' || typeof input.secret!=='string' ||
       !equal(await digest(input.secret),await digest(env.BOOTSTRAP_SECRET))) error(403,'Invalid setup secret')
   }
   const existing=target?await first<Row>(db,'SELECT * FROM accounts WHERE id=?',target):null

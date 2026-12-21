@@ -1,1 +1,37 @@
-{"name":"attendance","private":true,"type":"module","scripts":{"build":"vite build","dev":"npm run build && wrangler dev","test":"vitest run","check":"tsc --noEmit","migrate":"wrangler d1 migrations apply DB --local"},"devDependencies":{"@cloudflare/vitest-pool-workers":"0.23.0","@cloudflare/workers-types":"5.20261217.1","@playwright/test":"1.66.1","@types/node":"22.20.8","typescript":"5.9.3","vite":"7.3.8","vitest":"4.1.12","wrangler":"4.176.0"},"dependencies":{"@types/papaparse":"5.5.3","fflate":"0.8.4","papaparse":"5.7.2"}}
+{
+  "name": "attendance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "npm run build && wrangler dev --local --ip 127.0.0.1",
+    "setup:local": "node scripts/local-setup.mjs",
+    "test": "vitest run",
+    "check": "tsc --noEmit && tsc --noEmit --module esnext --target es2022 --moduleResolution bundler --skipLibCheck --strict client/main.ts",
+    "migrate": "wrangler d1 migrations apply DB --local",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "test:browser": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "0.23.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "wrangler": "4.176.0"
+  },
+  "dependencies": {
+    "@types/papaparse": "5.5.3",
+    "fflate": "0.8.4",
+    "papaparse": "5.7.2"
+  },
+  "cloudflare": {
+    "bindings": {
+      "BOOTSTRAP_SECRET": {
+        "description": "Create a random private secret of at least 16 characters. Save it for the first administrator setup. Never reuse a password."
+      }
+    }
+  }
+}

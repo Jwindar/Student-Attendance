@@ -1,3 +1,4 @@
+import {backup} from '../core/backups'
 import {sharing} from '../sharing/views'
 import {reports} from '../reports/views'
 import {collections} from '../collections_app/views'
@@ -13,6 +14,7 @@ import type { Env } from '../core/models'
 import { error } from '../core/services'
 
 export async function route(req:Request,env:Env,path:string):Promise<unknown> {
+  if(req.method==='POST' && path==='/backup') return backup(req,env)
   if(req.method==='GET' && path==='/health') return {ok:true}
   if(/^\/(session|sessions|setup|accounts)(\/|$)/.test(path)) return accounts(req,env,path)
   if(/^\/terms(?:\/[\w-]+\/(?:state|rollover\/(?:preview|confirm)))?$/.test(path)) return terms(req,env,path)
