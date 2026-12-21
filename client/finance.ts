@@ -22,22 +22,29 @@ pages.summary=async v=>{
  (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Credit','Due',''],rows.map((p:any)=>[esc(p.name),esc(groupName(p.group)),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
  '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
  actions.summaryGroup=g=>{filter=g;return s.render()}
- actions.payment=id=>{
+ actions.payment=async id=>{
+ const path=base()+'/people/'+id+'/receipts'
+ const {version,due,credit}=await api(path)
+ const collectedAt=new Date().toISOString()
  const p=rows.find((p:any)=>p.id===id)
+ if(due!==p.due||credit!==p.credit){await s.render();throw Error('Balance changed. Review the updated summary.')}
  const key=crypto.randomUUID()
  form('Record payment','<p>'+esc(p.name)+' · '+money(p.due)+' due</p>'+field('amount','Amount in pesos',p.due/100,'number','min="0.01" step="0.01" max="'+p.due/100+'" required')+field('reference','Receipt reference'),'Record payment',async d=>{
- await api(base()+'/people/'+id+'/receipts',{amount:Math.round(+d.amount*100),reference:d.reference,collectedAt:new Date().toISOString()},'POST',key)
+ await api(path,{version,amount:Math.round(+d.amount*100),reference:d.reference,collectedAt},'POST',key)
  await saved('Payment recorded')
  })
  }
  actions.ledger=async id=>{
  const p=rows.find((p:any)=>p.id===id)
- const {receipts}=await api(base()+'/people/'+id+'/receipts')
- show('Payment ledger','<p>'+esc(p.name)+' · '+money(p.due)+' due</p>'+table(['Date','Receipt','Collector','Amount',''],receipts.map((r:any)=>[esc(stamp(r.collectedAt)),esc(r.reference),esc(r.collector),money(r.amount),r.reversed?'Reversed':pay?btn('Reverse','reverse:'+r.id,'danger'):''])),true)
- }
- actions.reverse=id=>form('Reverse payment',field('reason','Correction reason'),'Confirm reversal',async d=>{
- await api('/receipts/'+id+'/reverse',d);await saved('Reversal recorded')
+ const {receipts,version,due,credit}=await api(base()+'/people/'+id+'/receipts')
+ show('Payment ledger','<p>'+esc(p.name)+' · '+money(due)+' due · '+money(credit)+' credit for review</p>'+table(['Date','Receipt','Collector','Amount',''],receipts.map((r:any)=>[esc(stamp(r.collectedAt)),esc(r.reference),esc(r.collector),money(r.amount),r.reversed?'Reversed':pay?btn('Reverse','reverse:'+r.id,'danger'):''])),true)
+ actions.reverse=id=>{
+ const key=crypto.randomUUID()
+ form('Reverse payment',field('reason','Correction reason'),'Confirm reversal',async d=>{
+ await api('/receipts/'+id+'/reverse',{...d,version},'POST',key);await saved('Reversal recorded')
  })
+ }
+ }
  actions.report=()=>form('Export report',select('report','Report',[['summary','Summary'],['attendance','Attendance']])+select('format','File type',[['xlsx','Excel spreadsheet'],['pdf','Print / Save as PDF']]),'Prepare report',async d=>{
  const result=await api(base()+'/export?'+new URLSearchParams({...d,...(filter?{group:filter}:{})}))
  report('Rollbook '+s.term.year+' '+s.term.semester+' '+d.report,result.rows,d.format)

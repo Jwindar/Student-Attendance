@@ -1,3 +1,4 @@
+import {collections} from '../collections_app/views'
 import {history} from '../history/views'
 import {imports} from '../imports/views'
 import {billing} from '../billing/views'
@@ -19,5 +20,6 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/days\/[\w-]+\/(?:finalize\/(?:preview|confirm)|reopen)$/.test(path)) return billing(req,env,path)
   if(/^\/(days\/[\w-]+\/imports(?:\/(preview|confirm))?|imports\/[\w-]+\/undo)$/.test(path)) return imports(req,env,path)
   if(/^\/(terms\/[\w-]+\/groups\/[\w-]+\/history(?:\/cell)?|history\/[\w-]+\/(?:undo|restore\/(?:preview|confirm)))$/.test(path)) return history(req,env,path)
+  if(/^\/(terms\/[\w-]+\/people\/[\w-]+\/receipts|receipts\/[\w-]+\/reverse)$/.test(path)) return collections(req,env,path)
   error(404,'Unknown route')
 }

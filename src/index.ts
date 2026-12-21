@@ -9,7 +9,7 @@ export default {
     try {
       if(!pathname.startsWith('/api/v1/')) throw new HttpError(404,'Unknown route')
       const source=req.headers.get('Origin')
-      if(source && origin!==source) throw new HttpError(403,'Cross-origin request')
+      if((req.method!=='GET'||source) && origin!==source) throw new HttpError(403,'Cross-origin request')
       const result=await route(req,env,pathname.slice(7))
       if(result instanceof Response) {
         const response=new Response(result.body,result)
