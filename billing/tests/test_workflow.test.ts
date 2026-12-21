@@ -11,7 +11,6 @@ async function setup(){
  async function open(settings={}){
    const {id}=(await call(path+'/days',{title:'Test '+ ++n,date:'2026-12-21',sessions:['AM','PM'],...settings})).body
    const url='/days/'+id
-   expect((await call(url+'/open',{version:1})).status).toBe(200)
    return url
  }
  const sheet=async()=>(await call(path+'/groups/1/sheet')).body

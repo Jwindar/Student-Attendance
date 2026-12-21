@@ -9,7 +9,6 @@ it('test_reconcile',async()=>{
  async function charge(root:string,amount:number){
    const settings={title:'Day',date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{officer:{FLAT:amount}}}
    const day='/days/'+(await call(root+'/days',settings)).body.id
-   await call(day+'/open',{version:1})
    const {token}=(await call(day+'/finalize/preview',{})).body
    expect((await call(day+'/finalize/confirm',{token})).status).toBe(200)
  }
@@ -63,7 +62,6 @@ it('exports only enabled attendance columns, with paginated rows and a final tot
  }
  const root='/terms/'+term
  const day=(await call(root+'/days',{title:'Day',date:'2026-12-21',sessions:['PM'],uniform:false})).body.id
- await call('/days/'+day+'/open',{version:1})
  const path=root+'/export?report=attendance&format=xlsx&group=1&limit=1'
  expect((await (await fixture('viewer')).call(path)).status).toBe(403)
  const page=(await call(path)).body

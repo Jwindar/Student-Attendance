@@ -80,7 +80,6 @@ it('allows admins to remove roster students without posted fines or receipts and
  const dayRes=await call('/terms/'+term+'/days',{title:'Meeting',date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{student:{FLAT:10000}}})
  expect(dayRes.status).toBe(200)
  const dayId=dayRes.body.id
- expect((await call('/days/'+dayId+'/open',{version:1})).status).toBe(200)
  const checkpoint=await db.prepare('SELECT id FROM checkpoints WHERE day_id=? LIMIT 1').bind(dayId).first<string>('id')
  expect((await call('/days/'+dayId+'/checks',{checks:[{person:student.id,checkpoint,value:'checked',version:0}]})).status).toBe(200)
  await db.prepare("INSERT INTO lookup_codes(term_id,person_id,digest,version) VALUES(?,?,'code',1)").bind(term,student.id).run()
@@ -120,7 +119,6 @@ it('preserves shared person records across semesters and blocks removal when fin
  expect(await db.prepare('SELECT count(*) n FROM people WHERE id=?').bind(s1.id).first('n')).toBe(1)
  expect(await db.prepare('SELECT count(*) n FROM memberships WHERE term_id=? AND person_id=?').bind(term2,s1.id).first('n')).toBe(1)
  const dayId=(await call('/terms/'+term2+'/days',{title:'Fine Day',date:'2026-12-22',sessions:['AM'],mode:'flat',rates:{student:{FLAT:10000}}})).body.id
- expect((await call('/days/'+dayId+'/open',{version:1})).status).toBe(200)
  const fin=(await call('/days/'+dayId+'/finalize/preview',{})).body
  expect((await call('/days/'+dayId+'/finalize/confirm',{token:fin.token})).status).toBe(200)
  const s2=(await call(path2+'?group=1')).body.members.find((m:any)=>m.id===s1.id)

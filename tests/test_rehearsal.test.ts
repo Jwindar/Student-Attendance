@@ -13,7 +13,6 @@ it('test_full_semester',async()=>{
  await ok(root+'/roster/confirm',{token:preview.token})
  const person=(await db.prepare('SELECT id FROM people').first('id'))
  const day='/days/'+(await ok(root+'/days',{title:'Assembly',date:'2026-12-21',sessions:['AM'],uniform:false})).id
- await ok(day+'/open',{version:1})
  async function finalize(){
   const {token}=await ok(day+'/finalize/preview',{})
   return ok(day+'/finalize/confirm',{token})

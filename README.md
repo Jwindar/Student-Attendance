@@ -67,7 +67,7 @@ If you connect your GitHub repository manually in the Cloudflare dashboard, conf
 1. Open **Settings** and set your department name, time zone, and CSV import windows. Each window includes its start time and excludes its end time.
 2. Open **Semesters** and create an academic year and semester. Admins can activate, lock, unlock, archive, unarchive, or permanently **Delete** a semester (deleting requires a reason and clears its roster, events, attendance, fines, receipts, and share links).
 3. In **Roster**, pick a group and add students one by one, or paste tab-separated rows (`ID`, `surname`, `given names`, and optional `middle initial`) with no header row. Keep leading zeros in student IDs, and place officers in **Officers** only. During an open semester, admins can **Edit** student details or **Remove** students who have no posted fines or payment receipts; officers with roster permission can reassign students between groups.
-4. In **Events**, create an event, choose AM, PM, or both, turn on the uniform check if needed, and check student and officer fine rates separately. Select **Open attendance** to lock in the eligible roster. Admins can **Delete** an event on an open semester as long as it has no payment receipts or carried-over balances.
+4. In **Events**, create an event, choose AM, PM, or both, turn on the uniform check if needed, and check student and officer fine rates separately. Creating the event immediately adds checkboxes for the current roster. Admins can **Delete** an event on an open semester as long as it has no payment receipts or carried-over balances.
 5. Mark attendance manually or import a CSV, then review missed checkpoints and calculated charges before finalizing. **Fines** shows charges posted in the current term, while **Summary** separates payments from carried-over balances.
 6. Before locking a finished semester, go to **Semesters → New semester → Copy a previous semester**. For a new academic year, promote years 1–3 and mark only confirmed graduates; unchecked fourth-year students stay in Fourth Year or Officers. Carrying unpaid balances is optional, and graduates can still appear in **Summary** without attendance rows.
 7. Under **Accounts**, limit staff accounts to the roles and groups they need. Selecting all five groups gives department-wide access, including the **Department** tab in **Summary**.
@@ -88,7 +88,7 @@ Consecutive saves made by the same staff account collapse into a single timeline
 
 ### Public sharing
 
-Open **Sharing** to enable either read-only view, preview what visitors will see before turning it on, and use **Copy link**, **Replace link**, or **Unshare** on each card:
+Open **Sharing** to enable either read-only view, preview what visitors will see before turning it on, and use **Copy link**, **Replace link**, or **Unshare** on each card. Only events whose fines have been reviewed and finalized (**Review fines** → **Finalize event**) appear on the shared portal:
 
 - **Whole sheet:** Displays group tabs (`First Year`, `Second Year`, `Third Year`, `Fourth Year`, `Officers`), grouped event headers, read-only checkboxes, and name search. Student IDs and group totals stay hidden.
 - **Individual lookup:** Students enter their **student ID number** and **surname** (case-insensitive) to view their own attendance and fines. No separate access code is required, and lookups are rate-limited per IP and per student ID.

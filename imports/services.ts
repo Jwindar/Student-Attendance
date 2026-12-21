@@ -11,7 +11,7 @@ function allowed(a:Actor,r:{current:string,frozen:string}){
 }
 async function editable(db:D1Database,d:Day){
  await writable(db,d.term_id)
- if(!['open','reopened'].includes(d.state)) error(409,'Open attendance first')
+ if(!['open','reopened'].includes(d.state)) error(409,'Event is finalized')
 }
 const entries=`SELECT p.number,p.id person,m.group_id current,e.group_id frozen,e.active,
  k.id checkpoint,k.kind,coalesce(c.version,0) version,c.value,c.revision_id owner,

@@ -13,12 +13,12 @@ function saveDay(db:D1Database,next:Day,before?:Day){
  const values=[date,title,json(groups),json(sessions),Number(uniform),mode,json(rates),zone,json(windows),version]
  const batch=[before?
    sql(db,'UPDATE days SET date=?,title=?,groups=?,sessions=?,uniform=?,mode=?,rates=?,zone=?,windows=?,version=? WHERE id=?',...values,id):
-   sql(db,'INSERT INTO days(date,title,groups,sessions,uniform,mode,rates,zone,windows,version,id,term_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',...values,id,term_id)]
- if(next.state==='draft'){
-   for(const old of before?.checkpoints??[])
-     if(!next.checkpoints.some(c=>c.id===old.id)) batch.push(sql(db,'DELETE FROM checkpoints WHERE id=?',old.id))
-   for(const c of next.checkpoints)
-     if(!before?.checkpoints.some(old=>old.id===c.id)) batch.push(sql(db,'INSERT INTO checkpoints VALUES(?,?,?)',c.id,id,c.kind))
+   sql(db,"INSERT INTO days(date,title,groups,sessions,uniform,mode,rates,zone,windows,version,id,term_id,state) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'open')",...values,id,term_id)]
+ if(!before){
+   for(const c of next.checkpoints) batch.push(sql(db,'INSERT INTO checkpoints VALUES(?,?,?)',c.id,id,c.kind))
+   batch.push(sql(db,`INSERT INTO eligibility(id,term_id,day_id,person_id,group_id,officer)
+     SELECT ${uuid},term_id,?,person_id,group_id,officer FROM memberships
+     WHERE term_id=? AND group_id IN (SELECT value FROM json_each(?))`,id,term_id,json(groups)))
  }
  return batch
 }
@@ -37,7 +37,7 @@ async function preview(db:D1Database,actor:string,before:Day,input:Input,key:str
  }
  const saved=await receipt()
  if(saved) return saved
- if(before.state==='draft'||before.state==='finalized'||input.version!==before.version) error(409,'Day unavailable or changed')
+ if(before.state==='finalized'||input.version!==before.version) error(409,'Day unavailable or changed')
  const personId=label(input.person),reason=label(input.reason,500)
  const active=input.eligible
  if(typeof active!=='boolean') error(422,'Specify eligibility')
@@ -61,7 +61,7 @@ async function preview(db:D1Database,actor:string,before:Day,input:Input,key:str
 export async function events(req:Request,env:Env,path:string){
  const db=env.DB,actor=await user(req,env)
  const collection=path.match(/^\/terms\/([\w-]+)\/days$/)?.[1]
- const target=path.match(/^\/days\/([\w-]+)(?:\/(open|eligibility\/preview|eligibility\/confirm))?$/)
+ const target=path.match(/^\/days\/([\w-]+)(?:\/(eligibility\/preview|eligibility\/confirm))?$/)
  const action=target?.[2]
  authorize(actor,'read')
  if(req.method==='GET'){
@@ -124,16 +124,7 @@ export async function events(req:Request,env:Env,path:string){
    if(action==='eligibility/preview') return preview(db,actor.id,before,input,info.key)
    if(state==='finalized'||(action!=='eligibility/confirm'&&input.version!==version)) error(409,'Day finalized or changed')
    batch.push(guard(db,'EXISTS(SELECT 1 FROM days WHERE id=? AND version=? AND state=?)',id,version,state))
-   if(action==='open'){
-     if(state!=='draft') error(409,'Already opened')
-     batch.push(sql(db,"UPDATE days SET state='open',version=version+1 WHERE id=?",id),
-       sql(db,`INSERT INTO eligibility(id,term_id,day_id,person_id,group_id,officer)
-         SELECT ${uuid},term_id,?,person_id,group_id,officer FROM memberships
-         WHERE term_id=? AND group_id IN (SELECT value FROM json_each(?))`,id,termId,json(before.groups)))
-     return record(db,{...info,id,version:version+1,changes:[{kind:'day',id,before,after:{...before,state:'open',version:version+1}}]},()=>batch)
-   }
    if(action){
-     if(state==='draft') error(409,'Open the day first')
      const token=label(input.token)
      const row=await first<{data:string}>(db,'SELECT data FROM eligibility_previews WHERE token=? AND actor=? AND day_id=? AND data IS NOT NULL AND expires>?',token,actor.id,id,Date.now())
      if(!row) error(409,'Preview expired')

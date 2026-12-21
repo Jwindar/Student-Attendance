@@ -56,7 +56,6 @@ it('excludes carried obligations and payments from shared balances',async()=>{
  async function assess(t:string,title:string,amount:number){
   const settings={title,date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{officer:{FLAT:amount}}}
   const day='/days/'+(await call('/terms/'+t+'/days',settings)).body.id
-  await call(day+'/open',{version:1})
   const {token}=(await call(day+'/finalize/preview',{})).body
   expect((await call(day+'/finalize/confirm',{token})).status).toBe(200)
  }
@@ -74,4 +73,31 @@ it('excludes carried obligations and payments from shared balances',async()=>{
  expect(headers).toHaveLength(2)
  expect(headers.join()).not.toContain('Private event')
  expect(rows).toEqual([{name:'A B',group:'officers',checks:['unchecked','unchecked'],fines:35000,paid:5000,due:30000}])
+})
+
+it('hides unreviewed and reopened events from the shared portal until finalized',async()=>{
+ const {db,call}=await fixture()
+ const t=(await call('/terms',{year:'2026',semester:'1',active:true})).body.id
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','001','Santos','Ana','Santos, Ana')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'Santos, Ana')").bind(t).run()
+ const path='/terms/'+t+'/shares'
+ const sheet=(await call(path,{mode:'sheet',payments:false})).body
+ const lookup=(await call(path,{mode:'lookup',payments:false})).body
+ const dayId=(await call('/terms/'+t+'/days',{title:'Assembly',date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{student:{FLAT:10000}}})).body.id
+ const day='/days/'+dayId
+ const empty={name:'Santos, Ana',group:'1',checks:[],fines:0}
+ expect((await call(sheet.url)).body).toEqual({term:'2026 · 1',mode:'sheet',headers:[],rows:[empty]})
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty]})
+ expect((await call(path+'/preview?mode=sheet&payments=0')).body).toEqual({term:'2026 · 1',mode:'sheet',headers:[],rows:[empty]})
+ const fin=(await call(day+'/finalize/preview',{})).body
+ const confirmed=await call(day+'/finalize/confirm',{token:fin.token})
+ expect(confirmed.status).toBe(200)
+ const shown=(await call(sheet.url)).body
+ expect(shown.headers).toHaveLength(2)
+ expect(shown.rows).toEqual([{name:'Santos, Ana',group:'1',checks:['unchecked','unchecked'],fines:10000}])
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body.rows).toEqual(shown.rows)
+ expect((await call(day+'/reopen',{version:confirmed.body.version,reason:'Recheck'})).status).toBe(200)
+ expect((await call(sheet.url)).body.headers).toEqual([])
+ expect((await call(sheet.url)).body.rows).toEqual([{...empty,fines:10000}])
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body.headers).toEqual([])
 })

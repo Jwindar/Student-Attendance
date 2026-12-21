@@ -7,8 +7,9 @@ it('test_payment_race',async()=>{
  const root='/terms/'+term, path=root+'/people/p/receipts'
  await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','001','A','B','A B')").run()
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
- const day='/days/'+(await call(root+'/days',{title:'Test',date:'2026-12-21',sessions:['AM','PM'],uniform:true})).body.id
- const initial=(await call(day+'/open',{version:1})).body.revisionId
+ const created=(await call(root+'/days',{title:'Test',date:'2026-12-21',sessions:['AM','PM'],uniform:true})).body
+ const day='/days/'+created.id
+ const initial=created.revisionId
  const token=(await call(day+'/finalize/preview',{})).body.token
  const posted=(await call(day+'/finalize/confirm',{token})).body
  const version=(await call(path)).body.version

@@ -14,7 +14,6 @@ it('posts one full 300-person event without duplicating officers or retry charge
  const base='/terms/'+term
  const day=(await call(base+'/days',{title:'Assembly',date:'2026-12-21',sessions:['AM','PM'],uniform:true})).body.id
  const path='/days/'+day
- expect((await call(path+'/open',{version:1})).status).toBe(200)
  const {body}=await call(path+'/finalize/preview',{})
  expect(body.delta).toBe(280*20000+20*30000)
  const key=crypto.randomUUID()

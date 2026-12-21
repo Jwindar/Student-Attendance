@@ -86,9 +86,9 @@ export function configureDay(input:Input,term_id:string,defaults:Settings,before
    id:before?.id??crypto.randomUUID(),term_id,title:label(title),date,uniform,groups:selected,sessions,
    windows:windows(input.windows===undefined?original.windows:input.windows),
    zone:zone(input.zone===undefined?original.zone:input.zone),mode,rates:tariff,
-   state:before?.state??'draft',version:(before?.version??0)+1,checkpoints
+   state:before?.state??'open',version:(before?.version??0)+1,checkpoints
  }
- if(before&&before.state!=='draft'&&(before.date!==date||before.uniform!==uniform||
+ if(before&&(before.date!==date||before.uniform!==uniform||
     String(before.sessions)!==String(sessions)||String(before.groups)!==String(selected)||
     before.zone!==next.zone||clocks.some(k=>String(before.windows[k])!==String(next.windows[k]))))
    error(409,'Opened days retain their original schedule, groups and checks')

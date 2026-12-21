@@ -7,8 +7,9 @@ async function setup(){
  const root='/terms/'+term
  await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','01','A','B','A B'),('q','02','C','D','C D')").run()
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B'),(?,'q',1,0,'C D')").bind(term,term).run()
- const day='/days/'+(await call(root+'/days',{title:'Day',date:'2026-12-21',sessions:['AM']})).body.id
- const rev=(await call(day+'/open',{version:1})).body.revisionId
+ const created=(await call(root+'/days',{title:'Day',date:'2026-12-21',sessions:['AM']})).body
+ const day='/days/'+created.id
+ const rev=created.revisionId
  const history=root+'/groups/1/history'
  const checkpoint=(await call(root+'/groups/1/sheet')).body.days[0].checkpoints[0].id
  const check=(send=call)=>send(day+'/checks',{checks:[{person:'p',checkpoint,value:'checked',version:0}]})
@@ -21,7 +22,7 @@ it('test_restore_safe',async()=>{
  const confirm=(token:string)=>call(base+'confirm',{token,reason:'Correction'})
  const edit=await check()
  const stale=await preview()
- expect((await call(day,{version:2,rates:{student:{AM_IN:1200}}},'PATCH')).status).toBe(200)
+ expect((await call(day,{version:1,rates:{student:{AM_IN:1200}}},'PATCH')).status).toBe(200)
  expect((await call(root+'/roster/q',{group:'2',year:2,version:1},'PATCH')).status).toBe(200)
  expect((await confirm(stale.token)).status).toBe(409)
  const fresh=await preview()
@@ -86,8 +87,8 @@ it('rejects an expired preview retry',async()=>{
 })
 it('filters on any day in a multi-day restoration',async()=>{
  const {call,root,history,check,term}=await setup()
- const id=(await call(root+'/days',{title:'Later',date:'2026-12-22',sessions:['AM']})).body.id
- const rev=(await call('/days/'+id+'/open',{version:1})).body.revisionId
+ const created=(await call(root+'/days',{title:'Later',date:'2026-12-22',sessions:['AM']})).body
+ const id=created.id,rev=created.revisionId
  const checkpoint=(await call(root+'/groups/1/sheet')).body.days[1].checkpoints[0].id
  await check()
  await call('/days/'+id+'/checks',{checks:[{person:'p',checkpoint,value:'checked',version:0}]})

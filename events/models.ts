@@ -19,7 +19,7 @@ export interface Day extends Omit<Settings,'department'> {
  sessions:string[]
  uniform:boolean
  mode:'check'|'flat'
- state:'draft'|'open'|'reopened'|'finalized'
+ state:'open'|'reopened'|'finalized'
  checkpoints:{id:string,kind:string}[]
  maximum:{student:number,officer:number}
 }

@@ -8,7 +8,6 @@ async function setup(){
  await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','01','A','B','A B')").run()
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
  const {id}=(await call(path+'/days',{title:'Assembly',date:'2026-12-21',sessions:['AM'],uniform:true,windows:{AM_IN:['08:00','10:00'],AM_OUT:['10:00','12:00'],PM_IN:['12:00','15:00']}})).body
- expect((await call('/days/'+id+'/open',{version:1})).status).toBe(200)
 
  const base='/days/'+id+'/imports'
  const preview=async(times:string[])=> (await call(base+'/preview',{rows:times.map(time=>({number:'01',timestamp:'2026-12-21 '+time}))})).body

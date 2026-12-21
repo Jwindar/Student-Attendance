@@ -39,17 +39,15 @@ it('preserves checkpoint IDs and eligibility through transfers and reviewed corr
  const {db,call,path,term}=await setup()
  await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','01','A','B','A B')").run()
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
- const {id}=(await call(path,base)).body
+ const {id}=(await call(path,{...base,uniform:true})).body
  const url='/days/'+id
  const get=async()=>(await call(path)).body.days[0]
- const checks=(await get()).checkpoints
- expect((await call(url,{version:1,uniform:true},'PATCH')).status).toBe(200)
- expect((await get()).checkpoints.slice(0,2)).toEqual(checks)
- expect((await call(url+'/open',{version:2})).status).toBe(200)
+ expect((await get()).state).toBe('open')
+ expect((await call(url+'/open',{version:1})).status).toBe(404)
  await db.prepare("UPDATE memberships SET officer=1 WHERE person_id='p'").run()
  expect(await db.prepare('SELECT group_id,officer FROM eligibility').first()).toEqual({group_id:'1',officer:0})
- expect((await call(url,{version:3,sessions:['PM']},'PATCH')).status).toBe(409)
- const data={person:'p',eligible:false,version:3}
+ expect((await call(url,{version:1,sessions:['PM']},'PATCH')).status).toBe(409)
+ const data={person:'p',eligible:false,version:1}
  expect((await call(url+'/eligibility/preview',data)).status).toBe(422)
  const request={...data,reason:'Transferred early'}
  const preview=(body=request)=>call(url+'/eligibility/preview',body,'POST','review-1')
@@ -75,7 +73,6 @@ it('deletes events with unpaid fines and blocks non-admins, stale versions, or p
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
  const make=async(title:string,date:string)=>{
   const id=(await call(path,{...base,title,date,mode:'flat',rates:{student:{FLAT:10000}}})).body.id
-  await call('/days/'+id+'/open',{version:1})
   const cp=await db.prepare('SELECT id FROM checkpoints WHERE day_id=? LIMIT 1').bind(id).first<string>('id')
   await call('/days/'+id+'/checks',{checks:[{person:'p',checkpoint:cp,value:'checked',version:0}]})
   const fin=(await call('/days/'+id+'/finalize/preview',{})).body
@@ -83,14 +80,14 @@ it('deletes events with unpaid fines and blocks non-admins, stale versions, or p
   return id
  }
  const unpaid=await make('Unpaid','2027-03-01')
- expect((await (await fixture('officer')).call('/days/'+unpaid,{version:3,reason:'No'},'DELETE')).status).toBe(403)
- expect((await call('/days/'+unpaid,{version:3,reason:'   '},'DELETE')).status).toBe(422)
+ expect((await (await fixture('officer')).call('/days/'+unpaid,{version:2,reason:'No'},'DELETE')).status).toBe(403)
+ expect((await call('/days/'+unpaid,{version:2,reason:'   '},'DELETE')).status).toBe(422)
  expect((await call('/days/'+unpaid,{version:99,reason:'Mistake'},'DELETE')).status).toBe(409)
- const del=()=>call('/days/'+unpaid,{version:3,reason:'Cancelled'},'DELETE','del-day-key')
+ const del=()=>call('/days/'+unpaid,{version:2,reason:'Cancelled'},'DELETE','del-day-key')
  const removed=await del()
  expect(removed.status).toBe(200)
  expect(await del()).toEqual(removed)
- expect((await call('/days/'+unpaid,{version:3,reason:'Again'},'DELETE')).status).toBe(404)
+ expect((await call('/days/'+unpaid,{version:2,reason:'Again'},'DELETE')).status).toBe(404)
  expect(await db.prepare('PRAGMA foreign_key_check').first()).toBeNull()
  for(const table of ['days','checkpoints','eligibility','cells','obligations']){
   const col=table==='days'?'id':'day_id'
@@ -100,6 +97,6 @@ it('deletes events with unpaid fines and blocks non-admins, stale versions, or p
  const ledger='/terms/'+term+'/people/p/receipts'
  const version=(await call(ledger)).body.version
  expect((await call(ledger,{version,amount:10000,reference:'R1',collectedAt:'2027-03-02T01:00:00Z'})).status).toBe(200)
- expect((await call('/days/'+paid,{version:3,reason:'Cannot delete'},'DELETE')).status).toBe(409)
+ expect((await call('/days/'+paid,{version:2,reason:'Cannot delete'},'DELETE')).status).toBe(409)
  expect(await db.prepare('SELECT count(*) n FROM days WHERE id=?').bind(paid).first('n')).toBe(1)
 })

@@ -19,13 +19,13 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
  if(mode==='lookup'&&!selected)return {...base,headers:[],rows:[]}
  const args=selected?[t,selected]:[t]
  const columns=await all<{id:string,date:string,title:string,kind:string}>(db,`SELECT k.id,d.date,d.title,k.kind
-  FROM days d JOIN checkpoints k ON d.id=k.day_id WHERE d.term_id=? AND d.state!='draft'
+  FROM days d JOIN checkpoints k ON d.id=k.day_id WHERE d.term_id=? AND d.state='finalized'
   ${selected?'AND EXISTS(SELECT 1 FROM eligibility WHERE day_id=d.id AND active=1 AND person_id=?)':''}
   ORDER BY d.date,d.title,k.kind`,...args)
  const checks=await all<{person_id:string,id:string,value:string}>(db,`SELECT e.person_id,k.id,coalesce(c.value,'unchecked') value
-  FROM eligibility e JOIN checkpoints k ON k.day_id=e.day_id
+  FROM eligibility e JOIN days d ON d.id=e.day_id JOIN checkpoints k ON k.day_id=e.day_id
   LEFT JOIN cells c ON c.eligibility_id=e.id AND c.checkpoint_id=k.id
-  WHERE e.term_id=? AND e.active=1 ${selected?'AND e.person_id=?':''}`,...args)
+  WHERE e.term_id=? AND d.state='finalized' AND e.active=1 ${selected?'AND e.person_id=?':''}`,...args)
  const values=new Map(checks.map(c=>[c.person_id+':'+c.id,c.value]))
  // Only allocations collected here against debts originating here are public.
  const totals=await all<{person_id:string,fines:number,paid:number,due:number}>(db,`SELECT person_id,sum(total) fines,

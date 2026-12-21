@@ -57,7 +57,7 @@ async function projection(db:D1Database,term:string,group:string,n:number){
  const visible=new Set<string>()
  for(const e of eligible){
    const row=rows.get(e.person),day=byDay.get(e.day)
-   if(!row||!day||day.state==='draft'||!e.active) continue
+   if(!row||!day||!e.active) continue
    visible.add(day.id)
    for(const k of day.checkpoints) row.cells[k.id]={value:'unchecked',version:0}
  }

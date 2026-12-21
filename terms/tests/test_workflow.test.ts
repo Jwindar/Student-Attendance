@@ -70,7 +70,6 @@ async function rolloverSetup(year=1){
  async function charge(term:string,amount:number){
    const settings={title:'Test',date:'2026-12-21',sessions:['AM'],mode:'flat',rates:{student:{FLAT:amount}}}
    const day='/days/'+(await call('/terms/'+term+'/days',settings)).body.id
-   await call(day+'/open',{version:1})
    return {day,version:await post(day)}
  }
  const {day,version}=await charge(source,20000)

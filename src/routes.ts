@@ -19,7 +19,7 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/(session|sessions|setup|accounts)(\/|$)/.test(path)) return accounts(req,env,path)
   if(/^\/terms(?:\/[\w-]+(?:\/(?:state|rollover\/(?:preview|confirm)))?)?$/.test(path)) return terms(req,env,path)
   if(/^\/terms\/[\w-]+\/roster(?:\/[\w-]+)?$/.test(path)) return roster(req,env,path)
-  if(/^\/(settings|terms\/[\w-]+\/days|days\/[\w-]+(?:\/(?:open|eligibility\/(?:preview|confirm)))?)$/.test(path)) return events(req,env,path)
+  if(/^\/(settings|terms\/[\w-]+\/days|days\/[\w-]+(?:\/eligibility\/(?:preview|confirm))?)$/.test(path)) return events(req,env,path)
   if(/^\/(terms\/[\w-]+\/groups\/[\w-]+\/sheet|days\/[\w-]+\/checks)$/.test(path)) return attendance(req,env,path)
   if(/^\/days\/[\w-]+\/(?:finalize\/(?:preview|confirm)|reopen)$/.test(path)) return billing(req,env,path)
   if(/^\/(days\/[\w-]+\/imports(?:\/(preview|confirm))?|imports\/[\w-]+\/undo)$/.test(path)) return imports(req,env,path)

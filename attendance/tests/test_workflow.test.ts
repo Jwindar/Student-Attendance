@@ -8,7 +8,6 @@ async function setup(){
  await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','01','A','B','A B')").run()
  await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
  const {id}=(await call(path+'/days',{title:'Assembly',date:'2026-12-21',sessions:['PM'],uniform:true})).body
- expect((await call('/days/'+id+'/open',{version:1})).status).toBe(200)
  const sheet=path+'/groups/1/sheet'
  const start=(await call(sheet)).body
  const [first,second]=start.days[0].checkpoints
