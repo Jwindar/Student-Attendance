@@ -10,9 +10,11 @@ type Entry={n:number,id:string,time:string,actor:string,actorId:string,kind:stri
 const fields=`r.rowid n,r.revision_id id,r.created_at time,u.name actor,r.actor actorId,
  c.kind,c.resource_id resource,c.before_json b,c.after_json a`
 const join=` JOIN revisions r ON r.revision_id=c.revision_id JOIN accounts u ON u.id=r.actor `
+const termDays=`SELECT id FROM days WHERE term_id=? UNION SELECT resource_id FROM changes
+ WHERE kind='day' AND after_json->>'action'='delete' AND after_json->>'termId'=?`
 const scope=`(r.scope IN (?,?) OR (r.scope IN ('events','billing') AND r.resource_id IN
- (SELECT id FROM days WHERE term_id=?)) OR (c.kind='term' AND c.resource_id=?))`
-const params=(term:string)=>[term,'sheet:'+term,term,term]
+ (${termDays})) OR (c.kind='term' AND c.resource_id=?))`
+const params=(term:string)=>[term,'sheet:'+term,term,term,term]
 const source=(e:Entry)=>e.kind==='cell'?JSON.parse(e.a).source:e.kind
 export function checkGroup(group:string){
  if(!groups.includes(group)) error(422,'Unknown group')
@@ -23,34 +25,49 @@ const key=(p:string,d:string)=>p+':'+d
 async function projection(db:D1Database,term:string,group:string,n:number){
  // First later change supplies the membership and eligibility before-images.
  const members=await all<Member>(db,`WITH moved AS (
-   SELECT c.resource_id person,c.before_json data,min(r.rowid)
+   SELECT c.resource_id person,c.before_json data,min(r.rowid) n
    FROM changes c JOIN revisions r ON r.revision_id=c.revision_id
    WHERE c.kind='membership' AND r.scope=? AND r.rowid>? GROUP BY c.resource_id
  ), added AS (
-   SELECT j.value->>'personId' person FROM changes c JOIN revisions r ON r.revision_id=c.revision_id,
+   SELECT j.value->>'personId' person,r.rowid n FROM changes c JOIN revisions r ON r.revision_id=c.revision_id,
    json_each(c.after_json) j WHERE c.kind='enroll' AND c.resource_id=? AND r.rowid>?
+ ), roster AS (
+   SELECT coalesce(m.person_id,x.person) id,coalesce(x.data->>'name',m.name) name,coalesce(x.data->>'studentNumber',m.number,'') number,
+    coalesce(x.data->>'group',m.group_id) "group",coalesce(x.data->>'version',m.version) version,x.n
+   FROM (SELECT * FROM memberships WHERE term_id=?) m FULL JOIN moved x ON x.person=m.person_id
  )
- SELECT m.person_id id,m.name,p.number,? "group",coalesce(x.data->>'version',m.version) version
- FROM memberships m JOIN people p ON p.id=m.person_id LEFT JOIN moved x ON x.person=m.person_id
- WHERE m.term_id=? AND coalesce(x.data->>'group',m.group_id)=?
- AND m.person_id NOT IN (SELECT person FROM added WHERE person IS NOT NULL)
- ORDER BY m.name,p.number`,term,n,term,n,group,term,group)
+ SELECT id,name,number,"group",version FROM roster WHERE "group"=?
+ AND NOT EXISTS(SELECT 1 FROM added a WHERE a.person=roster.id AND (roster.n IS NULL OR a.n<roster.n))
+ ORDER BY name,number`,term,n,term,n,term,group)
  const people=JSON.stringify(members.map(m=>m.id))
- const eligible=await all<Eligible>(db,`SELECT e.person_id person,e.day_id day,e.officer,
+ const removed=` FROM changes c JOIN revisions r ON r.revision_id=c.revision_id,
+   json_each(c.before_json,?) j WHERE c.kind IN ('day','membership') AND c.after_json->>'action'='delete'
+   AND c.after_json->>'termId'=? AND r.rowid>?`
+ const eligible=await all<Eligible>(db,`WITH saved(person_id,day_id,officer,active) AS (
+   SELECT person_id,day_id,officer,active FROM eligibility WHERE term_id=?
+   UNION ALL SELECT j.value->>0,j.value->>1,j.value->>2,j.value->>3 ${removed}
+ )
+ SELECT e.person_id person,e.day_id day,e.officer,
  coalesce((SELECT c.before_json->>'active' FROM changes c JOIN revisions r ON r.revision_id=c.revision_id
  WHERE c.kind='eligibility' AND c.resource_id=e.day_id AND c.before_json->>'personId'=e.person_id
  AND r.rowid>? ORDER BY r.rowid LIMIT 1),e.active) active
- FROM eligibility e WHERE e.term_id=? AND e.person_id IN (SELECT value FROM json_each(?))`,n,term,people)
+ FROM saved e WHERE e.person_id IN (SELECT value FROM json_each(?))`,term,'$.eligible',term,n,n,people)
  const eligibility=new Map(eligible.map(e=>[key(e.person,e.day),e]))
  const headers=await all<{data:string}>(db,`SELECT c.after_json data,max(r.rowid) FROM changes c
- JOIN revisions r ON r.revision_id=c.revision_id JOIN days d ON d.id=c.resource_id
- WHERE c.kind='day' AND d.term_id=? AND r.rowid<=? GROUP BY d.id ORDER BY c.after_json->>'date',c.after_json->>'title'`,term,n)
+ JOIN revisions r ON r.revision_id=c.revision_id
+ WHERE c.kind='day' AND c.resource_id IN (${termDays}) AND r.rowid<=? GROUP BY c.resource_id
+ HAVING c.after_json->>'action' IS NOT 'delete' ORDER BY c.after_json->>'date',c.after_json->>'title'`,term,term,n)
  const days:Day[]=headers.map(h=>JSON.parse(h.data))
  const postings=await all<{person:string,total:number}>(db,`SELECT o.person_id person,
  sum(o.amount+coalesce((SELECT sum(a.amount) FROM adjustments a JOIN revisions v ON v.revision_id=a.revision_id
  WHERE a.obligation_id=o.id AND v.rowid<=?),0)) total FROM obligations o JOIN revisions r ON r.revision_id=o.revision_id
  WHERE o.term_id=? AND o.person_id IN (SELECT value FROM json_each(?)) AND r.rowid<=? GROUP BY o.person_id`,n,term,people,n)
  const fines=new Map(postings.map(x=>[x.person,x.total]))
+ const archived=await all<{person:string,total:number}>(db,`WITH ledger(person,rev,amount) AS (
+   SELECT j.value->>0,j.value->>1,j.value->>2 ${removed})
+   SELECT person,sum(amount) total FROM ledger JOIN revisions r ON r.revision_id=rev
+   WHERE r.rowid<=? GROUP BY person`,'$.postings',term,n,n)
+ for(const x of archived) fines.set(x.person,(fines.get(x.person)??0)+x.total)
  const rows=new Map<string,Row & {version:number}>()
  for(const m of members) rows.set(m.id,{...m,cells:{},fines:fines.get(m.id)??0})
  const byDay=new Map(days.map(d=>[d.id,d]))
@@ -91,9 +108,9 @@ export async function timeline(db:D1Database,term:string,group:string,q:URLSearc
  if(cell){
    if(!p||!k) error(422,'Select a cell')
    const results=await all<Entry>(db,`SELECT ${fields} FROM changes c ${join}
-     JOIN memberships m ON m.term_id=? AND m.person_id=? AND m.group_id=?
-     WHERE c.kind='cell' AND c.resource_id=? AND r.scope=? AND r.rowid<? ORDER BY r.rowid DESC LIMIT ?`,
-     term,p,group,key(p,k),'sheet:'+term,cursor,limit+1)
+     LEFT JOIN memberships m ON m.term_id=? AND m.person_id=?
+     WHERE (m.group_id=? OR c.after_json->>'groupId'=?) AND c.kind='cell' AND c.resource_id=? AND r.scope=? AND r.rowid<? ORDER BY r.rowid DESC LIMIT ?`,
+     term,p,group,group,key(p,k),'sheet:'+term,cursor,limit+1)
    const {items,next}=page(results)
    return {entries:items.map(detail),next}
  }
@@ -103,11 +120,11 @@ export async function timeline(db:D1Database,term:string,group:string,q:URLSearc
  const base=` FROM revisions r CROSS JOIN accounts u ON u.id=r.actor
  CROSS JOIN changes c ON c.revision_id=r.revision_id AND c.ordinal=0
  WHERE (r.scope IN (?,?) OR (r.scope IN ('events','billing') AND r.resource_id IN
- (SELECT id FROM days WHERE term_id=?)) OR (c.kind='term' AND EXISTS(
+ (${termDays})) OR (c.kind='term' AND EXISTS(
  SELECT 1 FROM changes t WHERE t.revision_id=r.revision_id AND t.kind='term' AND t.resource_id=?)))
  AND (`
- const cellMatch=`(c.kind='cell' AND EXISTS(SELECT 1 FROM changes x JOIN memberships m ON m.person_id=x.after_json->>'personId'
- WHERE x.revision_id=r.revision_id AND x.kind='cell' AND m.term_id=? AND (m.group_id=? OR x.after_json->>'groupId'=?)
+ const cellMatch=`(c.kind='cell' AND EXISTS(SELECT 1 FROM changes x LEFT JOIN memberships m ON m.person_id=x.after_json->>'personId' AND m.term_id=?
+ WHERE x.revision_id=r.revision_id AND x.kind='cell' AND (m.group_id=? OR x.after_json->>'groupId'=?)
  AND (? IS NULL OR x.after_json->>'personId'=?) AND (? IS NULL OR x.after_json->>'checkpointId'=?)
  AND (? IS NULL OR x.after_json->>'dayId'=?)))`
  const otherMatch=` OR ((? IS NULL OR c.resource_id=?) AND ? IS NULL AND (

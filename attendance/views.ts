@@ -46,8 +46,8 @@ export async function sheet(db:D1Database,actor:Actor,id:string,group:string,sin
  }
  const [headers,members,entries,amounts]=await Promise.all([
    days(db,id),
-   all<Pick<Row,'id'|'name'|'number'>>(db,`SELECT m.person_id id,m.name,p.number FROM memberships m
-     JOIN people p ON p.id=m.person_id WHERE m.term_id=? AND m.group_id=? ORDER BY m.name,p.number`,id,group),
+   all<Pick<Row,'id'|'name'|'number'>>(db,`SELECT m.person_id id,m.name,m.number FROM memberships m
+     WHERE m.term_id=? AND m.group_id=? ORDER BY m.name,m.number`,id,group),
    all<Entry>(db,`SELECT ${fields} FROM memberships m
      JOIN eligibility e ON m.term_id=e.term_id AND m.person_id=e.person_id
      JOIN checkpoints k ON k.day_id=e.day_id

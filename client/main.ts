@@ -1,5 +1,5 @@
 import './admin'
-import './sheet'
+import {hasPending,renderPending} from './sheet'
 import './finance'
 import './sharing'
 import './imports'
@@ -52,6 +52,7 @@ async function render(){
  <div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside>
  <section style="min-width:0"><header class="spread"><div class="row">${toggle}<strong>${esc(s.department||'Student attendance')}</strong></div><div class="row"><span id="sync" role="status"></span>${s.term?`<select id="semester" aria-label="Semester">${options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)}</select>`:''}</div></header>
  <div id="view" class="content${s.page==='sheet'?' sheet-page':''}"></div></section></div>`
+ renderPending()
  if(s.term)el<HTMLSelectElement>('#semester').onchange=e=>{s.term=terms.find((t:any)=>t.id===(e.target as HTMLSelectElement).value);refresh()}
  const view=el('#view')
  if(!s.term&&!['accounts','settings','terms'].includes(s.page)){view.innerHTML=empty('No semester yet','Ask an administrator to open a semester.');return}
@@ -67,6 +68,10 @@ actions.toggleSidebar=(_,button)=>{
  button.setAttribute('aria-expanded',String(!s.collapsed))
  button.title=s.collapsed?'Expand sidebar':'Minimize sidebar'
 }
-actions.logout=async()=>{await api('/sessions',{},'DELETE');location.reload()}
+actions.logout=async()=>{
+ if(hasPending())return notify('Finish saving attendance before signing out.')
+ await api('/sessions',{},'DELETE')
+ location.reload()
+}
 boot().catch(e=>{app.innerHTML=empty('Could not open Rollbook',String(e),btn('Retry','retry'))})
 actions.retry=()=>location.reload()

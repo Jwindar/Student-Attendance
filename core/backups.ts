@@ -11,7 +11,7 @@ const tables=Object.entries({
  settings:'id,department,zone,windows,rates,version',
  terms:'id,year,semester,active,state,version',
  people:'id,number,surname,given,middle,name,version',
- memberships:'term_id,person_id,year,officer,name,version',
+ memberships:'term_id,person_id,year,officer,name,version,number,surname,given,middle',
  days:'id,term_id,date,title,groups,sessions,uniform,mode,rates,zone,windows,state,version',
  checkpoints:'id,day_id,kind',
  eligibility:'id,term_id,day_id,person_id,group_id,officer,active',
@@ -22,6 +22,7 @@ const tables=Object.entries({
  receipts:'id,term_id,person_id,actor_id,amount,reference,collected_at,revision_id',
  allocations:'receipt_id,obligation_id,amount',
  reversals:'id,receipt_id,actor_id,reason,revision_id',
+ carried_people:'term_id,person_id,number,name',
  carry_links:'obligation_id,from_term_id,to_term_id,amount,paid,total,revision_id'
 })
 const limit=500

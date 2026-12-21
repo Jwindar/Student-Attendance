@@ -29,8 +29,8 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
  const values=new Map(checks.map(c=>[c.person_id+':'+c.id,c.value]))
  // Only allocations collected here against debts originating here are public.
  const totals=await all<{person_id:string,fines:number,paid:number,due:number}>(db,`SELECT person_id,sum(total) fines,
-  sum(local_paid) paid,sum(max(0,total-local_paid)) due FROM (
-   SELECT p.person_id,p.total,coalesce((SELECT sum(a.amount) FROM allocations a
+  sum(local_paid) paid,sum(CASE WHEN collectible THEN max(0,total-local_paid) ELSE 0 END) due FROM (
+   SELECT p.person_id,p.total,p.collection_term_id=p.term_id collectible,coalesce((SELECT sum(a.amount) FROM allocations a
     JOIN receipts r ON r.id=a.receipt_id WHERE a.obligation_id=p.id AND r.term_id=p.term_id
     AND NOT EXISTS(SELECT 1 FROM reversals WHERE receipt_id=r.id)),0) local_paid
    FROM posted p JOIN days d ON d.id=p.day_id WHERE p.term_id=? AND d.state='finalized' ${selected?'AND p.person_id=?':''}
@@ -63,8 +63,8 @@ export async function publicView(req:Request,db:D1Database,token:string,lookup:b
     ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,await digest(key),now+60000)
    if(!limit||limit.attempts>max)error(429,'Too many attempts. Retry in a minute.')
   }
-  const match=await first<{person_id:string,surname:string}>(db,`SELECT m.person_id,p.surname FROM people p JOIN memberships m ON m.person_id=p.id
-   WHERE m.term_id=? AND p.number=?`,t,number)
+  const match=await first<{person_id:string,surname:string}>(db,`SELECT m.person_id,m.surname FROM memberships m
+   WHERE m.term_id=? AND m.number=?`,t,number)
   if(!match||clean(match.surname).toLowerCase()!==surname.toLowerCase())unavailable()
   person=match.person_id
  }

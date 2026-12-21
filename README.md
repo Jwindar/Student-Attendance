@@ -65,18 +65,18 @@ If you connect your GitHub repository manually in the Cloudflare dashboard, conf
 ## Start a semester
 
 1. Open **Settings** and set your department name, time zone, and CSV import windows. Each window includes its start time and excludes its end time.
-2. Open **Semesters** and create an academic year and semester. Admins can activate, lock, unlock, archive, unarchive, or permanently **Delete** a semester (deleting requires a reason and clears its roster, events, attendance, fines, receipts, and share links).
-3. In **Roster**, pick a group and add students one by one, or paste tab-separated rows (`ID`, `surname`, `given names`, and optional `middle initial`) with no header row. Keep leading zeros in student IDs, and place officers in **Officers** only. During an open semester, admins can **Edit** student details or **Remove** students who have no posted fines or payment receipts; officers with roster permission can reassign students between groups.
-4. In **Events**, create an event, choose AM, PM, or both, turn on the uniform check if needed, and check student and officer fine rates separately. Creating the event immediately adds checkboxes for the current roster. Admins can **Delete** an event on an open semester as long as it has no payment receipts or carried-over balances.
+2. Open **Semesters** and create an academic year and semester. Admins can activate, lock, unlock, archive, unarchive, or permanently **Delete** a semester when it has no carryover links to another semester. Deletion requires a reason and clears the roster, events, attendance, fines, receipts and share links.
+3. In **Roster**, pick a group and add students one by one, or paste tab-separated rows (`ID`, `surname`, `given names`, and optional `middle initial`) with no header row. Keep leading zeros in student IDs, and place officers in **Officers** only. During an open semester, admins can **Edit** student details for that semester or **Remove** students who have no posted fines or payment receipts; officers with roster permission can reassign students between groups.
+4. In **Events**, create an event, choose AM, PM, or both, turn on the uniform check if needed, and check student and officer fine rates separately. Creation opens attendance immediately and fixes the date, groups, sessions and uniform option. While the event is open you can edit its name, fine mode and prices. Admins can **Delete** an event on an open semester as long as it has no payment receipts or carried-over balances.
 5. Mark attendance manually or import a CSV, then review missed checkpoints and calculated charges before finalizing. **Fines** shows charges posted in the current term, while **Summary** separates payments from carried-over balances.
-6. Before locking a finished semester, go to **Semesters → New semester → Copy a previous semester**. For a new academic year, promote years 1–3 and mark only confirmed graduates; unchecked fourth-year students stay in Fourth Year or Officers. Carrying unpaid balances is optional, and graduates can still appear in **Summary** without attendance rows.
+6. Before locking a finished semester, go to **Semesters → New semester → Copy a previous semester**. For a new academic year, promote years 1–3 and mark only confirmed graduates; unchecked fourth-year students stay in Fourth Year or Officers. If the source changes after preview, review it again before confirming. Carrying unpaid balances is optional, and graduates can still appear in **Summary** without attendance rows.
 7. Under **Accounts**, limit staff accounts to the roles and groups they need. Selecting all five groups gives department-wide access, including the **Department** tab in **Summary**.
 
 ## Taking attendance, history, and sharing
 
 ### Attendance sheet
 
-Click any cell to select it and highlight that student's row, press `Space` to check or uncheck, and move across cells with the arrow keys. Checkbox edits queue and save in the background so you can keep marking rows without waiting for each request to finish, and pending saves keep flushing even if you switch tabs.
+Click any cell to select it and highlight that student's row, press `Space` to check or uncheck, and move across cells with the arrow keys. You can keep marking rows and switch groups while edits save. If the connection drops, the app retries once and shows **Retry** if needed. Wait for pending edits to finish before leaving. Closing or reloading the page can discard unsaved checks. If a check conflicts with another edit, review the listed students and reload the sheet before correcting them.
 
 Right-click a cell on an open or reopened event to excuse a student or remove an excuse with a reason. Use the toolbar to filter by **Event**, search by name or ID, show **Unchecked only**, or open **Edit range** to check a continuous range of students for a chosen checkpoint.
 
@@ -84,7 +84,7 @@ You can collapse the sidebar with the top-left toggle to free up horizontal spac
 
 ### Version history
 
-Consecutive saves made by the same staff account collapse into a single timeline entry (labeled with the save count and showing the latest save's edits). Clicking any cell opens its full edit log, and admins can restore an earlier version on an open semester.
+Consecutive saves from the same account appear together. Expand **Earlier saves** to inspect a specific version. Clicking any cell opens its full edit log, and admins can restore an earlier version on an open semester.
 
 ### Public sharing
 
@@ -93,13 +93,15 @@ Open **Sharing** to enable either read-only view, preview what visitors will see
 - **Whole sheet:** Displays group tabs (`First Year`, `Second Year`, `Third Year`, `Fourth Year`, `Officers`), grouped event headers, read-only checkboxes, and name search. Student IDs and group totals stay hidden.
 - **Individual lookup:** Students enter their **student ID number** and **surname** (case-insensitive) to view their own attendance and fines. No separate access code is required, and lookups are rate-limited per IP and per student ID.
 
+When payments are visible, an old semester still shows its original fines and the payments collected there. A transferred balance is no longer due there. The receiving semester’s public view excludes earlier debts and payments against them.
+
 ## Troubleshooting
 
 ### `Failed to fetch` on the local "Set up Rollbook" screen
 
-`Rollbook.bat` is a start/stop toggle. Double-clicking it a second time stops the local server on `127.0.0.1:8787`, even if the setup tab stays open in your browser. Submitting the form while the server is stopped returns `Failed to fetch`.
+Run `npm run dev` from the project folder and open the local URL it prints. Keep the terminal running while using the app. Press `Ctrl+C` in that terminal to stop it.
 
-Start the server again by double-clicking `Rollbook.bat` once (or running `npm run dev`), wait for it to start, and submit the form again. When the server is running and the secret does not match, the page shows `Invalid setup secret` instead of `Failed to fetch`.
+An open browser tab can still show the form after the server stops. Restart the server before resubmitting. When the server is running and the secret does not match, the page shows `Invalid setup secret` instead of `Failed to fetch`.
 
 ### GitHub Pages does not run the app or save data
 
@@ -144,7 +146,11 @@ Share links created before migration `0014_share_urls.sql` did not store a copya
 
 ### Local sign-in fails on an older `.wrangler/` database
 
-Password hashing uses 100,000 PBKDF2 iterations to stay within Cloudflare Workers CPU limits (reduced from 600,000 in an earlier commit). If your local `.wrangler/` database was initialized before that change, reset the local database and re-run `npm run migrate` (or reset the staff password).
+Sign-in supports both previous PBKDF2 settings. Keep your database. Check the staff ID (including leading zeros), password and account status. An administrator can reset a staff password if needed.
+
+## Updating an existing installation
+
+Back up the database before applying migrations. Migration `0016_membership_identity.sql` preserves each roster’s display names and copies the available student details into each semester. Review older records if an ID or surname had already changed. Earlier values and records deleted before history snapshots were introduced may be unavailable.
 
 ## Verification
 

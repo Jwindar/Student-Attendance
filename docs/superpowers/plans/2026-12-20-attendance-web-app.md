@@ -68,11 +68,11 @@ Use UUIDs for internal keys, text for ID numbers, UTC instants for saved actions
 |---|---|
 | Account, RoleGrant, Session | Unique login ID. Explicit permission denial wins. Group grants also restrict reads. |
 | Term, Person, Membership | Unique academic year plus semester, at most one active term, unique student number, unique term/person membership. Keep year and officer flag separately. |
-| EventDay, Checkpoint, Eligibility | Stable day ID even if names repeat. Unique day/kind and day/person. Save eligible group and tariff at opening. |
+| EventDay, Checkpoint, Eligibility | Stable day ID even if names repeat. Unique day/kind and day/person. Save the eligible group at creation and apply the current rates at finalization. |
 | Cell, Revision, Change | Unique eligibility/checkpoint. Missing cell reads unchecked at version zero. Immutable changes include old/new values and stable references. |
 | Charge, Adjustment, CarryLink | One obligation per day/person/component. Component is a checkpoint or flat attendance. Chain carry links to the same obligation once per destination. |
 | Receipt, Allocation, Reversal | Preserve collection term, actor, reference, time and amount. Allocation totals equal receipt. One full reversal per receipt. |
-| Share, LookupCode | Independent term/mode grants. Store token and code digests. A rotated grant cannot revive an old URL. |
+| Share | Independent term/mode grants. Store a digest for validation and the active token for staff to copy. Clear the token on revocation. A rotated grant cannot revive an old URL. |
 
 **API notation.** All staff paths below begin /api/v1. T, G, D, P, C and R denote term, group, day, person, checkpoint and revision. Context means authenticated actor plus selected term, checked server-side. Every write carries a unique request key and expected resource version. A receipt of success returns the saved resource ID, version and revision ID. A preview returns a short-lived actor-bound token, affected counts, exclusions and exact monetary differences where applicable. Confirmation rechecks permissions, versions and locks inside the transaction. Return 403 for forbidden staff operations, 404 for inaccessible public resources, 409 for stale state and 422 for invalid input. Repeated identical requests return the original authorized result. Reject key reuse with different input.
 
@@ -86,7 +86,7 @@ Use UUIDs for internal keys, text for ID numbers, UTC instants for saved actions
 
 - [ ] Write test_atomic_revision: a failed mutation leaves zero changes. Retry a successful request twice and expect one revision. A different payload under that key conflicts.
 - [ ] Run `npm test -- core/tests/test_workflow.test.ts -t test_atomic_revision`. Expect failure on the missing behavior.
-- [ ] Bootstrap project and test dependencies, database migrations and shared page shell. Write revision and changes in the same transaction as business data. Serialize revision order per scope. Exclude credentials, raw imports and private codes.
+- [ ] Bootstrap project and test dependencies, database migrations and shared page shell. Write revision and changes in the same transaction as business data. Serialize revision order per scope. Exclude credentials, raw imports and public link tokens.
 - [ ] Run `npm test -- core/tests/test_workflow.test.ts -t test_atomic_revision` again. Expect one pass.
 - [ ] Run `npm test`. Expect zero failures.
 - [ ] Commit the reviewed task as “Transactional records and retries”.
@@ -138,7 +138,7 @@ Use UUIDs for internal keys, text for ID numbers, UTC instants for saved actions
 
 - [ ] Write test_session_matrix: verify 2, 2 and 4 time checks for AM, PM and both. Uniform adds one. Changing settings leaves saved days intact. Reject negative rates and overlapping windows.
 - [ ] Run `npm test -- events/tests/test_workflow.test.ts -t test_session_matrix`. Expect failure on the missing behavior.
-- [ ] Add General Settings for zone, windows and defaults. Create one day per event date. Show independent editable student and officer rates and maximum totals. Require at least one session. Freeze members and rates at opening. Require a reason and impact preview to change eligibility. Preserve historical checkpoint IDs and prevent removal of populated checks without review.
+- [ ] Add General Settings for zone, windows and defaults. Create one day per event date. Show independent editable student and officer rates and maximum totals. Require at least one session. Open on creation and fix the date, groups, sessions and uniform option. Keep the name and pricing editable until finalization. Require a reason and impact preview to change eligibility. Preserve historical checkpoint IDs and prevent removal of populated checks without review.
 - [ ] Run `npm test -- events/tests/test_workflow.test.ts -t test_session_matrix` again. Expect one pass.
 - [ ] Run `npm test`. Expect zero failures.
 - [ ] Commit the reviewed task as “Day setup and eligibility”.
@@ -164,7 +164,7 @@ Use UUIDs for internal keys, text for ID numbers, UTC instants for saved actions
 
 - [ ] Write test_rate_matrix: default all missed ₱200/₱300 including uniform, single session ₱50/₱100 without. Four ₱250 misses yield ₱1,000 or flat ₱250. Excused and ineligible checks add zero. Double confirmation posts once.
 - [ ] Run `npm test -- billing/tests/test_workflow.test.ts -t test_rate_matrix`. Expect failure on the missing behavior.
-- [ ] Preview missing checks, affected people and group amounts. Guard the day version in the atomic batch posting differences between assessed and posted components. Charge uniform independently. Exclude drafts and pending checks. Retain old totals on reopen. Show posted current-term charges per row and group, independent of collections.
+- [ ] Preview missing checks, affected people and group amounts. Guard the day version in the atomic batch posting differences between assessed and posted components. Charge uniform independently. Events open on creation. Exclude pending checks. Retain old totals on reopen. Show posted current-term charges per row and group, independent of collections.
 - [ ] Run `npm test -- billing/tests/test_workflow.test.ts -t test_rate_matrix` again. Expect one pass.
 - [ ] Run `npm test`. Expect zero failures.
 - [ ] Commit the reviewed task as “Finalization and rate changes”.
@@ -242,7 +242,7 @@ Use UUIDs for internal keys, text for ID numbers, UTC instants for saved actions
 
 - [ ] Write test_public_scope: verify both modes, invalid ID/code, hidden payment fields absent from response bodies, revoked and rotated URLs, changed active semester and attempted cross-term reads.
 - [ ] Run `npm test -- sharing/tests/test_workflow.test.ts -t test_public_scope`. Expect failure on the missing behavior.
-- [ ] Start disabled. Offer individual lookup by default and optional whole-sheet sharing. Generate private codes per person and term, reveal once to admin and support reset. Rate-limit lookup with generic errors. Preview the exact public projection. Whitelist display name, group, checks and current fines. Optional payments expose only term totals per person. Never emit prior details, IDs, audit or edit routes. Revalidate each request, avoid caching and redact tokens in logs.
+- [ ] Start disabled. Offer individual lookup by default and optional whole-sheet sharing. Match student ID and surname within the shared semester. Only finalized events appear. Rate-limit lookup with generic errors. Preview the exact public projection. Whitelist display name, group, checks and current fines. Optional payments expose only term totals per person. Never emit prior details, IDs, audit or edit routes. Revalidate each request, avoid caching and redact tokens in logs.
 - [ ] Run `npm test -- sharing/tests/test_workflow.test.ts -t test_public_scope` again. Expect one pass.
 - [ ] Run `npm test`. Expect zero failures.
 - [ ] Commit the reviewed task as “Revocable public access”.

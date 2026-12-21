@@ -11,10 +11,10 @@ type Preview={token:string,digest:string,options:string,stamp:string,summary:str
 type Fourth={id:string,name:string,number:string,officer:number}
 type Debtor={id:string,name:string,number:string,balance:number,graduate:number}
 
-// Memberships are append-only with increasing versions. The same holds for
-// obligations except transfers out, each of which adds an immutable link.
-// Include that count so a transfer and a new posting cannot cancel each other.
+// Replacing one student with another can leave version sums unchanged.
+// Include the semester revision and outgoing transfers in the preview guard.
 const snapshot=`SELECT json_array(t.version,
+ (SELECT max(seq) FROM revisions WHERE scope=t.id),
  (SELECT sum(version) FROM memberships WHERE term_id=t.id),
  (SELECT sum(version) FROM obligations WHERE collection_term_id=t.id),
  (SELECT count(*) FROM carry_links WHERE from_term_id=t.id),
@@ -48,13 +48,14 @@ async function summarize(db:D1Database,source:string,o:Options){
  const {members}=(await first<{members:number}>(db,
    'SELECT count(*) members FROM memberships WHERE term_id=?',source))!
  const graduating=new Set(o.graduates)
- const seniors=o.copy&&o.promote?await all<Fourth>(db,`SELECT p.id,m.name,p.number,m.officer
-   FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.term_id=? AND m.year=4`,source):[]
+ const seniors=o.copy&&o.promote?await all<Fourth>(db,`SELECT m.person_id id,m.name,m.number,m.officer
+   FROM memberships m WHERE m.term_id=? AND m.year=4`,source):[]
  const fourthYears=seniors.map(row=>({...row,officer:!!row.officer,graduate:graduating.has(row.id)}))
  if(fourthYears.filter(row=>row.graduate).length!==graduating.size) error(422,'Choose only fourth years during promotion')
- const rows=await all<Debtor>(db,`SELECT b.person_id id,p.number,coalesce(m.name,p.name) name,
+ const rows=await all<Debtor>(db,`SELECT b.person_id id,coalesce(m.number,c.number) number,coalesce(m.name,c.name) name,
    sum(b.outstanding) balance,m.year IS NULL graduate
-   FROM balances b JOIN people p ON p.id=b.person_id LEFT JOIN memberships m
+   FROM balances b LEFT JOIN carried_people c ON c.term_id=b.collection_term_id AND c.person_id=b.person_id
+   LEFT JOIN memberships m
    ON m.person_id=b.person_id AND m.term_id=b.collection_term_id
    WHERE b.collection_term_id=? AND b.outstanding>0 GROUP BY b.person_id`,source)
  const selected=o.debtors && new Set(o.debtors)
@@ -162,8 +163,8 @@ export async function rollover(req:Request,db:D1Database,actor:Actor,source:stri
    if(old) batch.push(sql(db,'UPDATE terms SET active=0,version=version+1 WHERE id=?',old.id))
    batch.push(sql(db,'INSERT INTO terms(id,year,semester,active,state,version) VALUES(?,?,?,?,?,?)',
      id,o.year,o.semester,next.active,next.state,version))
-   if(o.copy) batch.push(sql(db,`INSERT INTO memberships(term_id,person_id,year,officer,name)
-     SELECT ?,person_id,min(year+?,4),officer*?,name FROM memberships
+   if(o.copy) batch.push(sql(db,`INSERT INTO memberships(term_id,person_id,year,officer,name,number,surname,given,middle)
+     SELECT ?,person_id,min(year+?,4),officer*?,name,number,surname,given,middle FROM memberships
      WHERE term_id=? AND person_id NOT IN (
        SELECT person_id FROM rollover_choices WHERE token=? AND kind='fourthYears' AND chosen=1)
      `,id,Number(o.promote),Number(o.retainOfficers),source,row.token),

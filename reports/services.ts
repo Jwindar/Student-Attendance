@@ -55,11 +55,11 @@ const statement=`WITH RECURSIVE ancestors(obligation_id,term_id) AS (
 ), population AS (
  SELECT person_id FROM memberships WHERE term_id=? UNION SELECT person_id FROM amounts
 )
-SELECT x.person_id id,p.number,coalesce(m.name,p.name) name,coalesce(m.group_id,a.fallback) AS "group",
+SELECT x.person_id id,coalesce(m.number,c.number) number,coalesce(m.name,c.name) name,coalesce(m.group_id,a.fallback) AS "group",
  m.person_id IS NULL summaryOnly,coalesce(a.opening,0) opening,coalesce(a.charges,0) charges,
  coalesce(a.adjustments,0) adjustments,coalesce(a.paid,0) paid,coalesce(a.credit,0) credit,
  coalesce(a.transferred,0) transferred,coalesce(a.due,0) due,coalesce(a.paid,0) collected
-FROM population x JOIN people p ON p.id=x.person_id
+FROM population x LEFT JOIN carried_people c ON c.term_id=? AND c.person_id=x.person_id
 LEFT JOIN memberships m ON m.term_id=? AND m.person_id=x.person_id
 LEFT JOIN amounts a ON a.person_id=x.person_id
 WHERE (?='[]' OR coalesce(m.group_id,a.fallback) IN (SELECT value FROM json_each(?)))
@@ -73,7 +73,7 @@ export async function summary(db:D1Database,termId:string,allowedGroups:string[]
  await term(db,termId)
  const scope=JSON.stringify(restricted?allowedGroups:[]),filter=group??''
  const data=await all<Omit<Person,'summaryOnly'>&{summaryOnly:number}>(db,statement,
-   termId,termId,termId,termId,termId,scope,scope,termId,termId,scope,scope,filter,filter)
+   termId,termId,termId,termId,termId,scope,scope,termId,termId,termId,scope,scope,filter,filter)
  const rows=data.map(row=>({...row,summaryOnly:!!row.summaryOnly}))
  return {rows,groups:(group?[group]:groups).map(group=>({group,...sum(rows.filter(r=>r.group===group))})),
    totals:sum(rows)}

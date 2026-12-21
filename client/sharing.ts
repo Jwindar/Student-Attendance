@@ -46,7 +46,7 @@ function projection(result:any,group?:string){
  return publicGrid(result)
 }
 function reveal(value:string,heading:string){
- show(heading,'<div class="stack"><p>Save this privately. It will not be shown again.</p><div class="row"><input type="text" readonly id="shared" class="grow" autocomplete="off" aria-label="Share link">'+btn('Copy','copyLink','primary')+'</div></div>')
+ show(heading,'<div class="stack"><p>Keep this link private. You can copy it again from Sharing.</p><div class="row"><input type="text" readonly id="shared" class="grow" autocomplete="off" aria-label="Share link">'+btn('Copy','copyLink','primary')+'</div></div>')
  const input=el<HTMLInputElement>('#shared')
  input.value=value
  input.onclick=()=>input.select()

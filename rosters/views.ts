@@ -6,8 +6,8 @@ import type {Enrollment,Member} from './models'
 import {assignment,display,preview} from './services'
 import {clean} from './names'
 
-const members=`SELECT p.id,p.number,m.name,p.surname,p.given,p.middle,m.year,m.group_id AS "group",m.version
- FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.term_id=?`
+const members=`SELECT m.person_id id,m.number,m.name,m.surname,m.given,m.middle,m.year,m.group_id AS "group",m.version
+ FROM memberships m WHERE m.term_id=?`
 
 export async function roster(req:Request,env:Env,path:string){
  const actor=await user(req,env),db=env.DB
@@ -19,7 +19,7 @@ export async function roster(req:Request,env:Env,path:string){
    await term(db,termId)
    const allowed=group?[group]:actor.groups
    const filter=allowed.length?' AND m.group_id IN (SELECT value FROM json_each(?))':''
-   return {members:await all<Member>(db,members+filter+' ORDER BY m.name,p.number',termId,
+   return {members:await all<Member>(db,members+filter+' ORDER BY m.name,m.number',termId,
      ...(allowed.length?[JSON.stringify(allowed)]:[]))}
  }
  authorize(actor,'roster')
@@ -66,7 +66,7 @@ export async function roster(req:Request,env:Env,path:string){
    const saved=await replay(db,info)
    if(saved) return saved
    await writable(db,termId)
-   const before=await first<Member>(db,members+' AND p.id=?',termId,target)
+   const before=await first<Member>(db,members+' AND m.person_id=?',termId,target)
    if(!before) error(404,'Unknown membership')
    authorize(actor,'roster',before.group)
    if(before.version!==input.version) error(409,'Membership changed')
@@ -97,7 +97,7 @@ export async function roster(req:Request,env:Env,path:string){
        guard(db,'NOT EXISTS(SELECT 1 FROM people WHERE number=? AND id<>?)',number,target),
        sql(db,'UPDATE people SET number=?,surname=?,given=?,middle=?,name=?,version=version+1 WHERE id=?',number,surname,given,middle,name,target)
      ]:[]),
-     sql(db,'UPDATE memberships SET year=?,officer=?,name=?,version=? WHERE term_id=? AND person_id=?',year,officer,name,version,termId,target)
+     sql(db,'UPDATE memberships SET year=?,officer=?,name=?,number=?,surname=?,given=?,middle=?,version=? WHERE term_id=? AND person_id=?',year,officer,name,number,surname,given,middle,version,termId,target)
    ])
  }
  if(req.method==='DELETE'&&target){
@@ -105,7 +105,7 @@ export async function roster(req:Request,env:Env,path:string){
    const saved=await replay(db,info)
    if(saved) return saved
    await writable(db,termId)
-   const before=await first<Member>(db,members+' AND p.id=?',termId,target)
+   const before=await first<Member>(db,members+' AND m.person_id=?',termId,target)
    if(!before) error(404,'Unknown membership')
    authorize(actor,'roster',before.group)
    if(before.version!==input.version) error(409,'Membership changed')
@@ -117,12 +117,17 @@ export async function roster(req:Request,env:Env,path:string){
      termId,termId,target,termId,target)
    if(financial) error(409,'Cannot remove a student with posted fines or payment receipts in this semester')
    return record(db,{...info,id:target,version:before.version+1,changes:[{kind:'membership',id:target,
-     before:{...before,studentNumber:before.number},after:{action:'delete',reason}}]},()=>[
+     before:{...before,studentNumber:before.number},after:{action:'delete',reason,termId}}]},revision=>[
      ...checks,
      guard(db,'EXISTS(SELECT 1 FROM memberships WHERE term_id=? AND person_id=? AND version=?)',termId,target,before.version),
      guard(db,'NOT EXISTS(SELECT 1 FROM obligations WHERE (term_id=? OR collection_term_id=?) AND person_id=?)',termId,termId,target),
      guard(db,'NOT EXISTS(SELECT 1 FROM receipts WHERE term_id=? AND person_id=?)',termId,target),
      sql(db,'UPDATE days SET version=version+1 WHERE id IN (SELECT day_id FROM eligibility WHERE term_id=? AND person_id=?)',termId,target),
+     // Keep the deleted data needed to reconstruct earlier sheets in the same transaction.
+     sql(db,`UPDATE changes SET before_json=json_set(before_json,
+       '$.eligible',(SELECT json_group_array(json_array(person_id,day_id,officer,active))
+         FROM eligibility WHERE term_id=? AND person_id=?))
+       WHERE revision_id=? AND ordinal=0`,termId,target,revision),
      sql(db,'DELETE FROM cells WHERE eligibility_id IN (SELECT id FROM eligibility WHERE term_id=? AND person_id=?)',termId,target),
      sql(db,'DELETE FROM eligibility WHERE term_id=? AND person_id=?',termId,target),
      sql(db,'DELETE FROM lookup_codes WHERE term_id=? AND person_id=?',termId,target),

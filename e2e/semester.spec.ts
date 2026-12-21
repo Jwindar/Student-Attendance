@@ -25,6 +25,29 @@ test.beforeEach(async({context})=>{
  })
 })
 
+test('event schedule stays fixed while prices and name remain editable',async({page})=>{
+ const {field,click}=await setupOwner(page)
+ await click('Events')
+ await click('＋ Create event')
+ await field('title').fill('Assembly')
+ await field('date').fill('2026-08-10')
+ await field('AM').uncheck()
+ await field('uniform').check()
+ await click('Save event')
+ await click('Edit')
+ for(const name of ['date','AM','PM','uniform','g1'])await expect(field(name)).toBeDisabled({timeout:2000})
+ await expect(field('studentAM_IN')).toBeHidden()
+ await field('title').fill('Afternoon Assembly')
+ await field('studentPM_IN').fill('350')
+ await field('officerUNIFORM').fill('125')
+ await click('Save event')
+ await expect(page.getByText('Afternoon Assembly',{exact:true})).toBeVisible()
+ await click('Edit')
+ await expect(field('PM')).toBeChecked()
+ await expect(field('studentPM_IN')).toHaveValue('350')
+ await expect(field('officerUNIFORM')).toHaveValue('125')
+})
+
 test('practice mode works without the API on a phone',async({page})=>{
  let requests=0
  page.on('request',r=>{if(r.url().includes('/api/'))requests++})
@@ -450,8 +473,14 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
 
  // History collapses consecutive edits by the same access account into one entry
  await click('History')
- await expect(page.locator('.version')).toHaveCount(1)
+ await expect(page.locator('.version:visible')).toHaveCount(1)
  await expect(page.locator('.version').first()).toContainText('Test Administrator')
+
+ await expect(page.locator('.timeline summary')).toHaveCount(1)
+ await page.locator('.timeline summary').click()
+ await page.locator('.timeline details button').first().click()
+ await expect(page.locator('.timeline details button.selected')).toBeVisible()
+ await expect(page.getByRole('button',{name:'Restore this version'})).toBeVisible()
 
  // Delete event removes Seminar from Events
  await click('Events')
@@ -460,4 +489,82 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await click('Delete event')
  await expect(page.locator('dialog')).not.toBeVisible()
  await expect(page.locator('article').filter({hasText:'Seminar'})).toHaveCount(0)
+})
+
+async function setupMorning(page:import('@playwright/test').Page){
+ const {click,field}=await setupOwner(page)
+ await click('Roster')
+ await click('Paste list')
+ await field('text').fill('0009\tExample\tStudent')
+ await click('Review')
+ await click('Confirm addition')
+ await expect(page.locator('tbody')).toContainText('0009')
+ await click('Attendance')
+ await click('＋ Event')
+ await field('title').fill('Morning assembly')
+ await field('date').fill('2026-08-01')
+ await field('PM').uncheck()
+ await click('Save event')
+ const cells=page.locator('.grid tbody input')
+ await expect(cells).toHaveCount(2)
+ return {click,field,cells}
+}
+
+test('pending attendance survives a tab change and retries the same request before later checks',async({page})=>{
+ const {click,cells}=await setupMorning(page)
+ const keys:string[]=[]
+ let offline=true
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/checks',async route=>{
+  keys.push(route.request().headers()['idempotency-key'])
+  await gate
+  if(offline)return route.abort('failed')
+  await route.fallback()
+ })
+ await cells.first().check()
+ await cells.last().check()
+ await click('Second Year')
+ await expect(page.locator('.grid tbody input')).toHaveCount(0)
+ release()
+ await expect(page.locator('#sync')).toContainText('2 pending',{timeout:3000})
+ expect(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})))).toBe(false)
+ await expect(page.locator('#sync button')).toHaveText('Retry',{timeout:5000})
+ offline=false
+ await click('Retry')
+ await expect(page.locator('#sync')).toHaveText('Saved',{timeout:5000})
+ expect(keys.length).toBeGreaterThanOrEqual(3)
+ expect(new Set(keys.slice(0,-1)).size).toBe(1)
+ expect(keys.at(-1)).not.toBe(keys[0])
+ expect(await page.evaluate(()=>window.dispatchEvent(new Event('beforeunload',{cancelable:true})))).toBe(true)
+ await click('First Year')
+ await expect(cells.first()).toBeChecked()
+ await expect(cells.last()).toBeChecked()
+})
+
+test('a rejected attendance check leaves later queued checks intact',async({page})=>{
+ const {cells}=await setupMorning(page)
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/checks',async route=>{
+  await gate
+  await route.fulfill({status:409,json:{error:'Another edit was saved.'}})
+ },{times:1})
+ await cells.first().check()
+ await cells.last().check()
+ release()
+ await expect(page.locator('dialog')).toContainText('Another edit was saved.')
+ await expect(cells.first()).not.toBeChecked()
+ await expect(cells.last()).toBeChecked({timeout:3000})
+})
+
+test('unchecked only immediately hides a completed row',async({page})=>{
+ const {field,cells}=await setupMorning(page)
+ await field('missing').check()
+ await cells.first().check()
+ await expect(page.locator('#sync')).toHaveText('Saved')
+ await cells.last().click()
+ await expect(page.locator('.grid tbody tr')).toBeHidden({timeout:2000})
+ await field('missing').uncheck()
+ await expect(cells.last()).toBeChecked()
 })

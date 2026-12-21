@@ -30,17 +30,19 @@ test('owner setup on a fresh recovery database does not conflict with older setu
  db.close()
 })
 
-test('large enrollment history restores without oversized SQL or split Unicode',()=>{
+test('large enrollment and deletion history restores without oversized SQL or split Unicode',()=>{
  const db=new DatabaseSync(':memory:')
- db.exec('CREATE TABLE changes (revision_id,ordinal,after_json,PRIMARY KEY(revision_id,ordinal))')
+ db.exec('CREATE TABLE changes (revision_id,ordinal,before_json,after_json,PRIMARY KEY(revision_id,ordinal))')
+ const before_json=JSON.stringify({postings:Array(1500).fill(['a'.repeat(36),'b'.repeat(36),2500])})
  const after_json=JSON.stringify(Array(3000).fill({name:"O'Neil 🎓",personId:'test-0001'}))
  db.exec('CREATE TABLE import_undos (batch PRIMARY KEY,conflicts)')
  const conflicts=JSON.stringify(Array(2000).fill({kind:'AM_IN',number:'000000000000000000000000000000'}))
- const sql=makeSql([{table:'changes',rows:[{revision_id:'r',ordinal:0,after_json}]},
+ const sql=makeSql([{table:'changes',rows:[{revision_id:'r',ordinal:0,after_json},{revision_id:'r',ordinal:1,before_json,after_json:'{}'}]},
   {table:'import_undos',rows:[{batch:'b',conflicts}]}])
  for(const line of sql.split('\n'))assert.ok(Buffer.byteLength(line)<99000)
  db.exec(sql)
  assert.equal(db.prepare('SELECT conflicts FROM import_undos').get().conflicts,conflicts)
- assert.equal(db.prepare('SELECT after_json FROM changes').get().after_json,after_json)
+ assert.equal(db.prepare('SELECT after_json FROM changes WHERE ordinal=0').get().after_json,after_json)
+ assert.equal(db.prepare('SELECT before_json FROM changes WHERE ordinal=1').get().before_json,before_json)
  db.close()
 })

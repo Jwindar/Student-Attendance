@@ -34,8 +34,9 @@ export function makeSql(pages){
   if(!page.rows.length)continue
   if(/^(sqlite_|_cf_|sessions|shares|login_attempts|lookup_codes|chunks|operations|preconditions)/i.test(page.table))throw Error('Invalid backup table')
   for(const source of page.rows){
-   // Enrollment history and import conflicts can exceed D1's statement limit.
-   const field=page.table==='changes'?'after_json':page.table==='import_undos'?'conflicts':null
+   // Large event deletions store the snapshot before the change, enrollments after.
+   const field=page.table==='changes'?(source.before_json?.length>20000?'before_json':'after_json')
+    :page.table==='import_undos'?'conflicts':null
    const chunks=field&&source[field]?.length>20000?source[field].match(/[\s\S]{1,20000}/gu):null
    const row=chunks?{...source,[field]:chunks[0]}:source
    const columns=Object.keys(row)

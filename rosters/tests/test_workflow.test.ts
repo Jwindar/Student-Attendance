@@ -127,3 +127,34 @@ it('preserves shared person records across semesters and blocks removal when fin
  const ben=(await call(path2+'?group=1')).body.members.find((m:any)=>m.number==='0031')
  expect((await call(path2+'/'+ben.id,{version:ben.version,reason:'Locked term'},'DELETE')).status).toBe(409)
 })
+
+it('keeps locked semester identity fields intact after a new semester correction',async()=>{
+ const {term,path,call,preview,confirm}=await setup()
+ await confirm((await preview('1','001\tFirst\tAlex')).token)
+ const [student]=(await call(path+'?group=1')).body.members
+ const roll='/terms/'+term+'/rollover/'
+ const {token}=(await call(roll+'preview',{year:'2026',semester:'2',copy:true})).body
+ const dest='/terms/'+(await call(roll+'confirm',{token})).body.id
+ const source='/terms/'+term
+ const {url}=(await call(source+'/shares',{mode:'lookup',payments:false})).body
+ expect((await call('/terms/'+term+'/state',{action:'lock',version:1})).status).toBe(200)
+ expect((await call(dest+'/roster/'+student.id,{version:1,group:'1',year:1,number:'007',surname:'Other',given:'Ben',middle:'J.'},'PATCH')).status).toBe(200)
+ expect((await call(dest+'/roster')).body.members[0]).toMatchObject({number:'007',surname:'Other'})
+ expect((await call(path)).body.members).toEqual([student])
+ for(const route of ['/groups/1/sheet','/summary'])
+   expect((await call(source+route)).body.rows).toMatchObject([{name:'First, Alex',number:'001'}])
+ expect((await call(url+'/lookup',{number:'001',surname:'First'})).body.rows).toMatchObject([{name:'First, Alex'}])
+ expect((await call(source+'/state',{action:'unlock',version:2,reason:'Correction'})).status).toBe(200)
+ expect((await preview('1','001\tFirst\tAlex')).errors).toMatchObject([{error:'Duplicate ID'}])
+})
+
+it('rejects rollover when one student replaces another after preview',async()=>{
+ const {term,path,call,preview,confirm}=await setup()
+ await confirm((await preview('1','001\tFirst\tAlex')).token)
+ const [student]=(await call(path)).body.members
+ const roll='/terms/'+term+'/rollover/'
+ const {token}=(await call(roll+'preview',{year:'2026',semester:'2',copy:true})).body
+ expect((await call(path+'/'+student.id,{version:1,reason:'Mistake'},'DELETE')).status).toBe(200)
+ expect((await confirm((await preview('1','002\tSecond\tTara')).token)).status).toBe(200)
+ expect((await call(roll+'confirm',{token})).status).toBe(409)
+})

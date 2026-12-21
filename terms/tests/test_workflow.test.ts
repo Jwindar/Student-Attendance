@@ -213,3 +213,11 @@ test('deleting a semester with cross-term carried balances is blocked',async()=>
  expect((await call('/terms/'+next,{version:1,reason:'Remove'},'DELETE')).status).toBe(409)
  expect((await call('/terms')).body.terms).toHaveLength(2)
 })
+
+test('graduate balances keep the identity carried into a summary-only semester',async()=>{
+ const {call,source,path,options}=await rolloverSetup(4)
+ const {token}=(await call(path+'preview',{...options,graduates:['p']})).body
+ const next=(await call(path+'confirm',{token})).body.id
+ expect((await call('/terms/'+source+'/roster/p',{version:1,number:'002',surname:'New',group:'4',year:4},'PATCH')).status).toBe(200)
+ expect((await call('/terms/'+next+'/summary')).body.rows).toMatchObject([{number:'001',name:'A B'}])
+})

@@ -88,12 +88,21 @@ export async function events(req:Request,env:Env,path:string){
      UNION ALL SELECT 1 FROM carry_links c JOIN obligations o ON o.id=c.obligation_id WHERE o.day_id=? LIMIT 1`,
      before.id,before.id)
    if(locked) error(409,'Cannot delete an event with payment receipts or carried-over balances')
-   return record(db,{...info,id:before.id,version:before.version+1,changes:[{kind:'day',id:before.id,before,after:{action:'delete',reason}}]},()=>[
+   return record(db,{...info,id:before.id,version:before.version+1,changes:[{kind:'day',id:before.id,before,after:{action:'delete',reason,termId:before.term_id}}]},revision=>[
      accessGuard(db,actor),
      writeGuard(db,before.term_id),
      guard(db,'EXISTS(SELECT 1 FROM days WHERE id=? AND version=?)',before.id,before.version),
      guard(db,'NOT EXISTS(SELECT 1 FROM allocations a JOIN obligations o ON o.id=a.obligation_id WHERE o.day_id=?)',before.id),
      guard(db,'NOT EXISTS(SELECT 1 FROM carry_links c JOIN obligations o ON o.id=c.obligation_id WHERE o.day_id=?)',before.id),
+     // Keep the deleted data needed to reconstruct earlier sheets in the same transaction.
+     sql(db,`UPDATE changes SET before_json=json_set(before_json,
+       '$.eligible',(SELECT json_group_array(json_array(person_id,day_id,officer,active))
+         FROM eligibility WHERE day_id=?),
+       '$.postings',(SELECT json_group_array(json_array(person_id,revision_id,amount)) FROM (
+         SELECT person_id,revision_id,amount FROM obligations WHERE day_id=?
+         UNION ALL SELECT o.person_id,a.revision_id,a.amount FROM adjustments a
+         JOIN obligations o ON o.id=a.obligation_id WHERE o.day_id=?)))
+       WHERE revision_id=? AND ordinal=0`,before.id,before.id,before.id,revision),
      sql(db,'DELETE FROM adjustments WHERE obligation_id IN (SELECT id FROM obligations WHERE day_id=?)',before.id),
      sql(db,'DELETE FROM obligations WHERE day_id=?',before.id),
      sql(db,'DELETE FROM cells WHERE day_id=?',before.id),

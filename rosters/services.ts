@@ -17,7 +17,8 @@ export async function preview(db:D1Database,actor:string,term:string,group:strin
  if(typeof text!=='string'||!text.trim()||text.length>300000) error(422,'Provide up to 300,000 characters')
  const errors:{line:number,error:string}[]=[]
  const rows:Enrollment[]=[]
- const seen=new Set<string>()
+ const enrolled=await all<{number:string}>(db,'SELECT number FROM memberships WHERE term_id=?',term)
+ const seen=new Set(enrolled.map(m=>m.number))
  const input=text.split(/\r\n?|\n/).map((s,i)=>({line:i+1,fields:s.split('\t').map(clean)}))
  if(input.length>3001) error(422,'Paste up to 3,000 rows')
  const matches=await all<Person & {enrolled:number}>(db,`SELECT p.*,m.person_id IS NOT NULL AS enrolled

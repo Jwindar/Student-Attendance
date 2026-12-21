@@ -13,15 +13,14 @@ async function editable(db:D1Database,d:Day){
  await writable(db,d.term_id)
  if(!['open','reopened'].includes(d.state)) error(409,'Event is finalized')
 }
-const entries=`SELECT p.number,p.id person,m.group_id current,e.group_id frozen,e.active,
+const entries=`SELECT m.number,m.person_id person,m.group_id current,e.group_id frozen,e.active,
  k.id checkpoint,k.kind,coalesce(c.version,0) version,c.value,c.revision_id owner,
  h.after_json->>'$.source' source FROM json_each(?) j
- JOIN people p ON p.number=j.value->>'$.number'
- JOIN memberships m ON m.person_id=p.id AND m.term_id=?
- LEFT JOIN eligibility e ON e.person_id=p.id AND e.day_id=?
+ JOIN memberships m ON m.number=j.value->>'$.number' AND m.term_id=?
+ LEFT JOIN eligibility e ON e.person_id=m.person_id AND e.day_id=?
  LEFT JOIN checkpoints k ON k.day_id=e.day_id AND k.kind=j.value->>'$.kind'
  LEFT JOIN cells c ON c.eligibility_id=e.id AND c.checkpoint_id=k.id
- LEFT JOIN changes h ON h.revision_id=c.revision_id AND h.kind='cell' AND h.resource_id=p.id||':'||k.id`
+ LEFT JOIN changes h ON h.revision_id=c.revision_id AND h.kind='cell' AND h.resource_id=m.person_id||':'||k.id`
 
 export async function preview(db:D1Database,a:Actor,d:Day,input:unknown,key:string){
  if(!key.trim()||key.length>128) error(422,'Invalid request key')
@@ -74,14 +73,14 @@ export async function preview(db:D1Database,a:Actor,d:Day,input:unknown,key:stri
  return {token,rows,count:targets.length}
 }
 
-const ownership=` FROM changes h LEFT JOIN people p ON p.id=h.after_json->>'$.personId'
+const ownership=` FROM changes h
  LEFT JOIN memberships m ON m.person_id=h.after_json->>'$.personId' AND m.term_id=h.after_json->>'$.termId'
  LEFT JOIN eligibility e ON e.person_id=h.after_json->>'$.personId' AND e.day_id=h.after_json->>'$.dayId'
  LEFT JOIN checkpoints k ON k.id=h.after_json->>'$.checkpointId'
  LEFT JOIN cells c ON c.eligibility_id=e.id AND c.checkpoint_id=k.id
  WHERE h.kind='cell' AND h.revision_id=`
 async function batchCells(db:D1Database,a:Actor,id:string){
- const rows=await all<Entry>(db,`SELECT coalesce(p.id,h.after_json->>'$.personId') person,coalesce(p.number,h.after_json->>'$.personId') number,
+ const rows=await all<Entry>(db,`SELECT h.after_json->>'$.personId' person,coalesce(m.number,h.after_json->>'$.personId') number,
  coalesce(m.group_id,h.after_json->>'$.groupId') current,coalesce(e.group_id,h.after_json->>'$.groupId') frozen,
  coalesce(e.active,0) active,coalesce(k.id,h.after_json->>'$.checkpointId') checkpoint,
  coalesce(k.kind,'') kind,coalesce(c.version,0) version,c.revision_id owner`+ownership+'?',id)
@@ -114,10 +113,9 @@ export async function confirm(db:D1Database,a:Actor,d:Day,token:unknown,key:stri
  const result=await record(db,{...request,changes,id:d.id,version:d.version},rev=>[
    ...publish(db,operation,rev,guard(db,`EXISTS(SELECT 1 FROM days d JOIN import_previews i
      ON i.day_id=d.id WHERE i.op=? AND i.expires>unixepoch() AND d.version=i.version AND d.state IN ('open','reopened'))`,op),
-     guard(db,`(SELECT count(*) FROM json_each(?) j JOIN people p ON p.id=j.value->>'$.person'
-     JOIN memberships m ON m.person_id=p.id AND m.term_id=?
-     JOIN eligibility e ON e.person_id=p.id AND e.day_id=?
-     WHERE p.number=j.value->>'$.number' AND m.group_id=j.value->>'$.current'
+     guard(db,`(SELECT count(*) FROM json_each(?) j JOIN memberships m ON m.person_id=j.value->>'$.person' AND m.term_id=?
+     JOIN eligibility e ON e.person_id=m.person_id AND e.day_id=?
+     WHERE m.number=j.value->>'$.number' AND m.group_id=j.value->>'$.current'
      AND e.group_id=j.value->>'$.frozen')=?`,JSON.stringify(targets),d.term_id,d.id,p.count)),
    accessGuard(db,a),writeGuard(db,d.term_id),...build(rev),sql(db,'DELETE FROM chunks WHERE op=?',op)
  ])

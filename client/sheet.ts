@@ -37,6 +37,21 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>(),payme
  const foot=showTotal?'<tfoot><tr><td colspan="'+span+'">Group total</td><td class="money">'+money(total)+'</td>'+(payments?'<td class="money">'+money(paidTotal)+'</td><td class="money">'+money(dueTotal)+'</td>':'')+'</tr></tfoot>':''
  return '<div class="sheet"><table class="grid"><thead>'+heads.map(h=>'<tr>'+h+'</tr>').join('')+'</thead><tbody>'+rows+'</tbody>'+foot+'</table></div>'
 }
+type Pending={count:number,retry?:()=>void}
+const pending=new Set<Pending>()
+export function hasPending(){return pending.size>0}
+export function renderPending(idle=''){
+ const sync=el('#sync')
+ if(!sync)return
+ const count=Array.from(pending).reduce((n,p)=>n+p.count,0)
+ sync.textContent=count?count+' pending':idle
+ if(Array.from(pending).some(p=>p.retry))sync.insertAdjacentHTML('beforeend',btn('Retry','retryChecks'))
+}
+actions.retryChecks=()=>{for(const p of pending)p.retry?.()}
+window.addEventListener('beforeunload',e=>{
+ if(hasPending()){e.preventDefault();e.returnValue=true}
+})
+
 let live=0
 pages.sheet=async v=>{
  const bar=tabs(),path='/terms/'+s.term.id+'/groups/'+s.group+'/sheet'
@@ -139,6 +154,31 @@ pages.sheet=async v=>{
    return !prev||prev.value!==c.value||prev.version!==c.version
   }))
  }
+ const status:Pending={count:0}
+ let sending=0
+ function progress(idle=''){
+  status.count=sending+queued.size
+  if(status.count)pending.add(status)
+  else pending.delete(status)
+  renderPending(idle)
+ }
+ async function save(day:string,checks:unknown[]){
+  const key=crypto.randomUUID()
+  for(let attempt=0;;attempt++){
+   try{
+    const result=await api('/days/'+day+'/checks',{checks},'POST',key)
+    if(!result)throw new Error('Missing save confirmation')
+    return result
+   }catch(e:any){
+    if(e.status&&e.status<500&&![408,429].includes(e.status))throw e
+    if(attempt===0)await new Promise(resolve=>setTimeout(resolve,500))
+    else await new Promise<void>(resolve=>{
+     status.retry=()=>{delete status.retry;renderPending();resolve()}
+     renderPending()
+    })
+   }
+  }
+ }
  function enqueue(day:any,items:Omit<Queued,'day'>[],redraw=false){
   for(const item of items){
    const row=data.rows.find((p:any)=>p.id===item.person)
@@ -150,12 +190,14 @@ pages.sheet=async v=>{
    queued.set(item.person+':'+item.checkpoint,{day,...item})
   }
   if(redraw){needsDraw=true;draw()}
+  else if(missing)filter()
+  progress()
   void flush()
  }
  async function flush(){
   if(flushing)return
   flushing=true
-  const setSync=(msg:string)=>{if(v.isConnected)el('#sync').textContent=msg}
+  const rejected:string[]=[]
   try{
    while(queued.size>0){
     const first=queued.values().next().value!
@@ -173,8 +215,19 @@ pages.sheet=async v=>{
      version:confirmed.get(item.person+':'+item.checkpoint)?.version??0
     }))
     if(!checks.length)continue
-    setSync('Saving…')
-    const result=await api('/days/'+day.id+'/checks',{checks},'POST',crypto.randomUUID())
+    sending=checks.length
+    progress()
+    let result
+    try{result=await save(day.id,checks)}
+    catch(e:any){
+     const names=checks.map(c=>{
+      const person=data.rows.find((p:any)=>p.id===c.person)
+      const point=day.checkpoints.find((p:any)=>p.id===c.checkpoint)
+      return esc(studentLabel(person)+' · '+kindLabel(point.kind))
+     })
+     rejected.push('<p>'+esc(day.title)+' · '+esc(day.date)+' — '+esc(e.message)+'</p>'+names.join('<br>'))
+     continue
+    }finally{sending=0}
     if(result.revisionId){
      s.undo=result.revisionId
      if(v.isConnected){const undo=el<HTMLButtonElement>('#undoLast',v);if(undo)undo.hidden=false}
@@ -187,10 +240,10 @@ pages.sheet=async v=>{
      if(row?.cells[checkpoint])row.cells[checkpoint].version=version
     }
    }
-   if(queued.size===0)setSync('Saved')
+   progress(rejected.length?'Review required':'Saved')
    if(v.isConnected&&queued.size===0){
     try{
-     const updated=await api(path+'?since='+data.revision)
+     const updated=await api(rejected.length?path:path+'?since='+data.revision)
      if(v.isConnected&&queued.size===0){
       const remoteChanged=hasRemoteDiff(updated)
       merge(updated)
@@ -200,13 +253,7 @@ pages.sheet=async v=>{
      }
     }catch{}
    }
-  }catch(e:any){
-   setSync('Review required')
-   queued.clear();needsDraw=false
-   if(!v.isConnected)return
-   try{merge(await api(path));syncConfirmed();draw()}catch{}
-   if(e.status===409)show('This sheet changed','<p>Another edit was saved. Reload the latest values before checking again.</p>'+btn('Reload','refresh'))
-   else show('Save not confirmed','<p>'+esc(e.message)+'</p>'+btn('Reload','refresh'))
+   if(rejected.length)show('Checks not saved',rejected.join('')+btn('Reload','refresh'))
   }finally{
    flushing=false
    if(queued.size>0)void flush()
@@ -303,7 +350,7 @@ pages.sheet=async v=>{
  try{
  const updates=await api(path+'?since='+data.revision)
  if(!flushing&&queued.size===0&&v.isConnected&&updates.rows&&updates.revision!==data.revision){merge(updates);syncConfirmed();draw()}
- }catch{if(v.isConnected)el('#sync').textContent='Sync interrupted'}
+ }catch{if(v.isConnected)renderPending('Sync interrupted')}
  }
  const interval=setInterval(poll,15000)
  window.onfocus=poll

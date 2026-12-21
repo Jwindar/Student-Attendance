@@ -42,7 +42,7 @@ Earlier alternatives included Django on Render, an external API with a GitHub Pa
 - Selected license: [MIT](https://opensource.org/license/mit). The root [LICENSE](../LICENSE) lists Jwindar as copyright holder for 2026. Preserve required third-party notices.
 - Keep Computer Engineering as an example. Make the department name and local settings configurable per installation. Preserve the five roster groups and PHP billing rules for the first release. No central cross-school database.
 - Future release files: README quick start, CONTRIBUTING.md, SECURITY.md with private reporting instructions, .gitignore, .env.example with placeholders, deployment and recovery guide, and sanitized issue templates. Review dependency and asset licenses.
-- Keep attendance CSVs, names, IDs, real screenshots, private URLs, lookup codes, payment records, logs, exports, database dumps and environment secrets outside Git. Inspect tracked files, history, build artifacts and sample data before publication. Use synthetic fixtures in pull-request tests. Never grant untrusted builds deployment credentials.
+- Keep attendance CSVs, names, IDs, real screenshots, private URLs, payment records, logs, exports, database dumps and environment secrets outside Git. Inspect tracked files, history, build artifacts and sample data before publication. Use synthetic fixtures in pull-request tests. Never grant untrusted builds deployment credentials.
 
 ## Changes to the implementation plan
 

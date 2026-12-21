@@ -24,7 +24,11 @@ actions.day=async id=>{
  const defaults=id?null:await api('/settings')
  const d=days.find(day=>day.id===id)||{rates:defaults?.rates,sessions:['AM','PM'],groups:groups.map(g=>g[0]),mode:'check'}
  const prices=[...kinds,'FLAT','UNIFORM']
+ const schedule=(v:Record<string,string>)=>id
+  ? {date:d.date,groups:d.groups,sessions:d.sessions,uniform:d.uniform}
+  : {date:v.date,groups:groups.filter(([g])=>v['g'+g]).map(g=>g[0]),sessions:['AM','PM'].filter(k=>v[k]),uniform:!!v.uniform}
  form(id?'Edit event':'Create event',
+ (id?'<p>The date, groups and checks are fixed once attendance opens. You can still change the event name and fines.</p>':'')+
  '<div class="pair">'+field('title','Event name',d.title)+field('date','Date',d.date,'date')+'</div>'+
  '<h3>Required groups</h3><div class="row">'+groups.map(([g,label])=>check('g'+g,label,d.groups.includes(g))).join('')+'</div>'+
  '<h3>Sessions</h3><div class="row">'+['AM','PM'].map(k=>check(k,k,d.sessions.includes(k))).join('')+check('uniform','Uniform',d.uniform)+'</div>'+
@@ -32,17 +36,19 @@ actions.day=async id=>{
  '<div class="sheet"><table><thead><tr><th>Required check</th><th>Student (₱)</th><th>Officer (₱)</th></tr></thead><tbody>'+
  prices.map(k=>'<tr id="row'+k+'"><td>'+kindLabel(k)+'</td>'+['student','officer'].map(role=>'<td><input style="width:100px" aria-label="'+role+' '+kindLabel(k)+'" type="number" step="0.01" min="0" required autocomplete="off" name="'+role+k+'" value="'+((d.rates?.[role]?.[k]??(k==='UNIFORM'?10000:role==='officer'?5000:2500))/100)+'"></td>').join('')+'</tr>').join('')+
  '</tbody><tfoot><tr><td>Maximum</td><td id="student"></td><td id="officer"></td></tr></tfoot></table></div>', 'Save event',async v=>{
- const data={title:v.title,date:v.date,groups:groups.filter(([g])=>v['g'+g]).map(g=>g[0]),sessions:['AM','PM'].filter(k=>v[k]),uniform:!!v.uniform,mode:v.mode,rates:rates(v),version:d.version}
+ const data={title:v.title,...schedule(v),mode:v.mode,rates:rates(v),version:d.version}
  if(!data.sessions.length||!data.groups.length)throw Error('Choose at least one group and one session.')
  await api(id?'/days/'+id:'/terms/'+s.term.id+'/days',data,id?'PATCH':'POST')
  await saved('Event saved')
  },true)
  const f=el<HTMLFormElement>('form',modal)
+ if(id)f.querySelectorAll<HTMLInputElement>('input[type=date],input[type=checkbox]').forEach(input=>input.disabled=true)
  function rates(v:Record<string,string>){
+ const {sessions,uniform}=schedule(v)
  return Object.fromEntries(['student','officer'].map(role=>{
  let total=0
  const values=Object.fromEntries(prices.map(k=>{
- const show=k==='UNIFORM'?v.uniform:k==='FLAT'?v.mode==='flat':v.mode==='check'&&v[k.slice(0,2)]
+ const show=k==='UNIFORM'?uniform:k==='FLAT'?v.mode==='flat':v.mode==='check'&&sessions.includes(k.slice(0,2))
  el('#row'+k).hidden=!show
  const amount=Math.round(Number(v[role+k])*100)
  if(show)total+=amount

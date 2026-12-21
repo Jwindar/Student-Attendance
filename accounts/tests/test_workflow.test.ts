@@ -21,6 +21,14 @@ async function call(...args:Parameters<typeof request>){
   return {status:res.status,cookie,body:await res.json<any>()}
 }
 
+test('accounts created with the original password settings can still sign in',async()=>{
+  await call('setup',admin)
+  await env.DB.prepare('UPDATE accounts SET hash=?,salt=? WHERE login=?')
+    .bind('EJaOfEk2kBfpDBJV9RrIQ+NgNZsWXXBGqGFdNcSxdwY=','legacy-test-salt',admin.login).run()
+  expect((await call('sessions',{login:admin.login,password:'wrong'})).status).toBe(401)
+  expect((await call('sessions',{login:admin.login,password})).cookie).toBeTruthy()
+})
+
 test('test_limited_officer',async()=>{
   const root=await call('setup',admin)
   expect(root.status).toBe(200)

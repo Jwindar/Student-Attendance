@@ -30,20 +30,22 @@ pages.history=async v=>{
  const grouped:any[]=[]
  for(const r of versions){
   const prev=grouped.at(-1)
-  if(prev&&prev.actorId===r.actorId){prev.count++;continue}
-  grouped.push({...r,count:1})
+  if(prev&&prev.actorId===r.actorId){prev.earlier.push(r);continue}
+  grouped.push({...r,earlier:[]})
  }
  const current=grouped.find((r:any)=>r.id===selected)||versions.find((r:any)=>r.id===selected)||grouped[0]
  const changes=current.changes||data.changes||[]
  const changed=new Set<string>(changes.map((x:any)=>x.person+':'+x.checkpoint))
  const rows=data.sheet.rows.filter((p:any)=>allRows||!changes.some((c:any)=>c.person)||changes.some((x:any)=>x.person===p.id))
- const side=grouped.map((r:any)=>`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(r.actor)}</strong><small>${r.count>1?r.count+' saves (latest) · ':''}${esc(r.source||r.action)} · ${esc(stamp(r.time))}</small>${r.current?'<small>Current version</small>':''}</button>`).join('')
+ const button=(r:any)=>`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(r.actor)}</strong><small>${r.earlier?.length?(r.earlier.length+1)+' saves (latest) · ':''}${esc(r.source||r.action)} · ${esc(stamp(r.time))}</small>${r.current?'<small>Current version</small>':''}</button>`
+ const side=grouped.map(r=>button(r)+(r.earlier.length?
+  `<details ${r.earlier.some((x:any)=>x.id===current.id)?'open':''}><summary>Earlier saves (${r.earlier.length})</summary>${r.earlier.map(button).join('')}</details>`:'')).join('')
  const canRestore=admin()&&!current.current&&s.term.state==='open'
  const nav=btn('Previous','prev')+btn('Next','next')+btn(allRows?'Changed rows':'All rows','toggleRows')
  v.insertAdjacentHTML('beforeend',`<div class="history"><div class="stack" style="align-content:start;min-width:0"><div class="spread"><h3>${esc(stamp(current.time))}</h3>${canRestore?btn('Restore this version','restore:'+current.id,'primary'):''}</div>
  <div class="row">${nav}<small>${data.sheet.rows.length-rows.length} unchanged rows hidden</small></div>
  ${grid({...data.sheet,rows},false,'',changed)}
- <details><summary>${current.count>1?'Latest save edits':'Edits'} (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
+ <details><summary>${current.earlier?.length?'Latest save edits':'Edits'} (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
  </div><section class="card stack timeline"><input id="filterHistory" type="search" autocomplete="off" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
  const update=()=>pages.history(v)
  actions.newer=()=>{cursors.pop();selected='';return update()}
@@ -59,7 +61,14 @@ pages.history=async v=>{
  td.onclick=()=>inspect(td).catch(e=>notify(e.message))
  td.onkeydown=e=>{if(e.key==='Enter')td.click()}
  })
- el<HTMLInputElement>('#filterHistory').oninput=e=>v.querySelectorAll<HTMLElement>('.version').forEach(b=>b.hidden=!b.dataset.search!.includes((e.target as HTMLInputElement).value.toLowerCase()))
+ el<HTMLInputElement>('#filterHistory').oninput=e=>{
+  const query=(e.target as HTMLInputElement).value.toLowerCase()
+  v.querySelectorAll<HTMLElement>('.version').forEach(b=>b.hidden=!b.dataset.search!.includes(query))
+  v.querySelectorAll<HTMLDetailsElement>('.timeline details').forEach(d=>{
+   d.hidden=!d.querySelector('button:not([hidden])')
+   d.open=!!query||!!d.querySelector('.selected')
+  })
+ }
  actions.version=id=>{selected=id;index=0;return update()}
  actions.toggleRows=()=>{allRows=!allRows;return update()}
  const move=(step:number)=>{

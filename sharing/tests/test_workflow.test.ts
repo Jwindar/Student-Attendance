@@ -64,10 +64,14 @@ it('excludes carried obligations and payments from shared balances',async()=>{
  const rollover='/terms/'+previous+'/rollover/'
  const {token}=(await call(rollover+'preview',options)).body
  const current=(await call(rollover+'confirm',{token})).body.id
+ const oldLink=(await call('/terms/'+previous+'/shares',{mode:'sheet',payments:true})).body.url
+ const transferred={name:'A B',group:'officers',checks:['unchecked','unchecked'],fines:20000,paid:0,due:0}
+ expect((await call(oldLink)).body.rows).toEqual([transferred])
  await assess(current,'Public event',35000)
  const ledger='/terms/'+current+'/people/p/receipts'
  const version=(await call(ledger)).body.version
  expect((await call(ledger,{version,amount:25000,reference:'001',collectedAt:'2026-12-21T01:30:00Z'})).status).toBe(200)
+ expect((await call(oldLink)).body.rows).toEqual([transferred])
  const {url}=(await call('/terms/'+current+'/shares',{mode:'sheet',payments:true})).body
  const {headers,rows}=(await call(url)).body
  expect(headers).toHaveLength(2)

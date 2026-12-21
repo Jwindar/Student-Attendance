@@ -32,7 +32,11 @@ export async function accounts(req:Request,env:Env,path:string) {
     await throttle(req,db,id)
     const row=await first<Row>(db,'SELECT * FROM accounts WHERE login=?',id)
     const hash=await derive(password,row?.salt??'absent')
-    if(!row || !equal(row.hash,hash) || !row.active) error(401,'Invalid credentials')
+    if(!row || !row.active) error(401,'Invalid credentials')
+    // Only untagged accounts can predate the change in iteration count.
+    const valid=row.hash.startsWith('100000$') ? equal(row.hash,'100000$'+hash)
+      : equal(row.hash,hash) || equal(row.hash,await derive(password,row.salt,600000))
+    if(!valid) error(401,'Invalid credentials')
     return signIn(req,db,profile(row))
   }
   const setup=path==='/setup' && method==='POST'
@@ -67,7 +71,7 @@ export async function accounts(req:Request,env:Env,path:string) {
       error(422,'Use a password of 15 to 256 characters')
     // Stable and unique per creator/request, so retries can compare slow hashes.
     salt=await digest([principal,path,key])
-    hash=await derive(password,salt)
+    hash='100000$'+await derive(password,salt)
   }
   const info={actor:principal,scope:setup?'bootstrap':'accounts',key,payload:{path,fields,reset:password===undefined?null:hash}}
   const saved=await replay(db,info)

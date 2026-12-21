@@ -100,3 +100,35 @@ it('filters on any day in a multi-day restoration',async()=>{
  const filtered=(await call(history+'?source=restore&day='+id)).body
  expect(filtered.versions.map((v:{id:string})=>v.id)).toEqual([result.body.revisionId])
 })
+
+it('keeps the student name and number saved before a rename',async()=>{
+ const {call,root,history,rev}=await setup()
+ expect((await call(root+'/roster/p',{version:1,group:'1',year:1,surname:'New',given:'Name',number:'007',middle:''},'PATCH')).status).toBe(200)
+ expect((await call(history+'?at='+rev)).body.sheet.rows[0]).toMatchObject({number:'01',name:'A B'})
+ expect((await call(history)).body.sheet.rows[1]).toMatchObject({number:'007',name:'New, Name'})
+})
+
+it('preserves old attendance and cell history when a student is removed',async()=>{
+ const {call,root,history,check,checkpoint}=await setup()
+ const edit=await check()
+ expect((await call(root+'/roster/p',{version:1,reason:'Transferred'},'DELETE')).status).toBe(200)
+ expect((await call(history)).body.sheet.rows).toHaveLength(1)
+ const past=(await call(history+'?at='+edit.body.revisionId)).body
+ expect(past.sheet.rows[0]).toMatchObject({id:'p',name:'A B',number:'01',cells:{[checkpoint]:{value:'checked'}}})
+ expect(Object.keys(past.sheet.rows[0].cells)).toHaveLength(2)
+ expect((await call(history+'/cell?person=p&checkpoint='+checkpoint)).body.entries).toHaveLength(1)
+})
+
+it('retains prior attendance and posted fines when an unpaid event is removed',async()=>{
+ const {call,day,history,check,checkpoint,rev}=await setup()
+ await check()
+ const {token}=(await call(day+'/finalize/preview',{})).body
+ const posted=await call(day+'/finalize/confirm',{token})
+ expect((await call(day,{version:posted.body.version,reason:'Cancelled'},'DELETE')).status).toBe(200)
+ expect((await call(history)).body.sheet).toMatchObject({days:[],totals:{fines:0}})
+ const past=(await call(history+'?at='+posted.body.revisionId)).body
+ expect(past.sheet.days[0].title).toBe('Day')
+ expect(past.sheet.rows[0].cells[checkpoint].value).toBe('checked')
+ expect(past.sheet.totals.fines).toBe(7500)
+ expect((await call(history+'?at='+rev)).body.sheet.totals.fines).toBe(0)
+})
