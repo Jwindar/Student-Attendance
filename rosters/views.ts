@@ -1,9 +1,10 @@
 import type {Env} from '../core/models'
 import {all,error,first,guard,record,replay,sql} from '../core/services'
-import {accessGuard,authorize,csrf,user} from '../accounts/services'
+import {accessGuard,admin,authorize,csrf,user} from '../accounts/services'
 import {term,writable,writeGuard} from '../terms/services'
 import type {Enrollment,Member} from './models'
-import {assignment,preview} from './services'
+import {assignment,display,preview} from './services'
+import {clean} from './names'
 
 const members=`SELECT p.id,p.number,m.name,p.surname,p.given,p.middle,m.year,m.group_id AS "group",m.version
  FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.term_id=?`
@@ -59,19 +60,75 @@ export async function roster(req:Request,env:Env,path:string){
    ])
  }
  if(req.method==='PATCH'&&target){
+   const editIdentity=input.number!==undefined||input.surname!==undefined||input.given!==undefined||input.middle!==undefined
+   if(editIdentity) admin(actor)
    const {group,year,officer}=assignment(input.group,input.year)
    authorize(actor,'roster',group)
+   const saved=await replay(db,info)
+   if(saved) return saved
+   await writable(db,termId)
    const before=await first<Member>(db,members+' AND p.id=?',termId,target)
    if(!before) error(404,'Unknown membership')
    authorize(actor,'roster',before.group)
+   if(before.version!==input.version) error(409,'Membership changed')
+   let number=before.number,surname=before.surname,given=before.given,middle=before.middle,name=before.name
+   if(editIdentity){
+     const read=(field:'number'|'surname'|'given'|'middle')=>{
+       const val=input[field]
+       if(val===undefined) return before[field]
+       if(typeof val!=='string') error(422,'Invalid '+field)
+       return clean(val)
+     }
+     number=read('number')
+     surname=read('surname')
+     given=read('given')
+     middle=read('middle')
+     if(!number||!surname||!given) error(422,'ID, surname and given names are required')
+     if([number,surname,given,middle].some(s=>s.length>128)) error(422,'Field exceeds 128 characters')
+     name=display(surname,given,middle)
+     if(number!==before.number && await first(db,'SELECT 1 FROM people WHERE number=? AND id<>?',number,target))
+       error(409,'ID already in use')
+   }
+   const version=before.version+1
+   const after={...before,number,surname,given,middle,name,version,group,year}
+   return record(db,{...info,id:target,version,changes:[{kind:'membership',id:target,
+     before:{...before,studentNumber:before.number},after:{...after,studentNumber:after.number}}]},()=>[
+     ...checks,guard(db,'EXISTS(SELECT 1 FROM memberships WHERE term_id=? AND person_id=? AND version=?)',termId,target,before.version),
+     ...(editIdentity?[
+       guard(db,'NOT EXISTS(SELECT 1 FROM people WHERE number=? AND id<>?)',number,target),
+       sql(db,'UPDATE people SET number=?,surname=?,given=?,middle=?,name=?,version=version+1 WHERE id=?',number,surname,given,middle,name,target)
+     ]:[]),
+     sql(db,'UPDATE memberships SET year=?,officer=?,name=?,version=? WHERE term_id=? AND person_id=?',year,officer,name,version,termId,target)
+   ])
+ }
+ if(req.method==='DELETE'&&target){
+   admin(actor)
    const saved=await replay(db,info)
    if(saved) return saved
+   await writable(db,termId)
+   const before=await first<Member>(db,members+' AND p.id=?',termId,target)
+   if(!before) error(404,'Unknown membership')
+   authorize(actor,'roster',before.group)
    if(before.version!==input.version) error(409,'Membership changed')
-   const version=before.version+1
-   const after={...before,version,group,year}
-   return record(db,{...info,id:target,version,changes:[{kind:'membership',id:target,before,after}]},()=>[
-     ...checks,guard(db,'EXISTS(SELECT 1 FROM memberships WHERE term_id=? AND person_id=? AND version=?)',termId,target,before.version),
-     sql(db,'UPDATE memberships SET year=?,officer=?,version=? WHERE term_id=? AND person_id=?',year,officer,version,termId,target)
+   const reason=typeof input.reason==='string'?input.reason.trim():''
+   if(!reason) error(422,'Provide a reason')
+   if(reason.length>500) error(422,'Reason too long')
+   const financial=await first(db,`SELECT 1 FROM obligations WHERE (term_id=? OR collection_term_id=?) AND person_id=?
+     UNION ALL SELECT 1 FROM receipts WHERE term_id=? AND person_id=? LIMIT 1`,
+     termId,termId,target,termId,target)
+   if(financial) error(409,'Cannot remove a student with posted fines or payment receipts in this semester')
+   return record(db,{...info,id:target,version:before.version+1,changes:[{kind:'membership',id:target,
+     before:{...before,studentNumber:before.number},after:{action:'delete',reason}}]},()=>[
+     ...checks,
+     guard(db,'EXISTS(SELECT 1 FROM memberships WHERE term_id=? AND person_id=? AND version=?)',termId,target,before.version),
+     guard(db,'NOT EXISTS(SELECT 1 FROM obligations WHERE (term_id=? OR collection_term_id=?) AND person_id=?)',termId,termId,target),
+     guard(db,'NOT EXISTS(SELECT 1 FROM receipts WHERE term_id=? AND person_id=?)',termId,target),
+     sql(db,'UPDATE days SET version=version+1 WHERE id IN (SELECT day_id FROM eligibility WHERE term_id=? AND person_id=?)',termId,target),
+     sql(db,'DELETE FROM cells WHERE eligibility_id IN (SELECT id FROM eligibility WHERE term_id=? AND person_id=?)',termId,target),
+     sql(db,'DELETE FROM eligibility WHERE term_id=? AND person_id=?',termId,target),
+     sql(db,'DELETE FROM lookup_codes WHERE term_id=? AND person_id=?',termId,target),
+     sql(db,'DELETE FROM memberships WHERE term_id=? AND person_id=?',termId,target),
+     sql(db,'DELETE FROM people WHERE id=? AND NOT EXISTS(SELECT 1 FROM memberships WHERE person_id=?) AND NOT EXISTS(SELECT 1 FROM receipts WHERE person_id=?) AND NOT EXISTS(SELECT 1 FROM obligations WHERE person_id=?)',target,target,target,target)
    ])
  }
  error(404,'Unknown route')

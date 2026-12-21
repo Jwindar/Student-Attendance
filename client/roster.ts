@@ -1,5 +1,5 @@
 import {actions,api,btn,el,empty,esc,field,form,modal,select,table,title} from './ui'
-import {state as s,visible,groups,pages,saved} from './state'
+import {state as s,admin,visible,groups,pages,saved} from './state'
 export function tabs(){
  if(!visible().some(([g])=>s.group===g))s.group=visible()[0]?.[0]
  return '<div class="tabs">'+visible().map(([g,label])=>btn(label,'group:'+g,s.group===g?'active':'')).join('')+'</div>'
@@ -12,7 +12,7 @@ pages.roster=async v=>{
  const editable=s.term.state==='open'
  members=(await api(path()+'?group='+s.group)).members
  v.innerHTML=title('Roster',members.length+' people in this group',editable?btn('Paste list','paste')+btn('＋ Add student','add','primary'):'')+bar+
- (members.length?'<input id="find" type="search" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?btn('Reassign','move:'+p.id):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
+ (members.length?'<input id="find" type="search" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?(admin()?'<div class="row">'+btn('Edit','editMember:'+p.id)+btn('Remove','removeMember:'+p.id,'danger')+'</div>':btn('Reassign','move:'+p.id)):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
  const input=el<HTMLInputElement>('#find')
  if(input)input.oninput=()=>v.querySelectorAll('tbody tr').forEach((row:any)=>row.hidden=!row.textContent.toLowerCase().includes(input.value.toLowerCase()))
 }
@@ -23,6 +23,39 @@ actions.move=id=>{
  await api(path()+'/'+id,{group:d.group,year:d.group==='officers'?d.year:d.group,version:member.version},'PATCH')
  await saved()
  })
+}
+actions.editMember=id=>{
+ const member=members.find(p=>p.id===id)
+ if(!member)return
+ form('Edit '+member.name,
+  field('number','ID number',member.number)+
+  field('surname','Surname',member.surname)+
+  field('given','Given names',member.given)+
+  field('middle','Middle initial',member.middle,'text','')+
+  select('group','Roster',visible(),s.group)+
+  '<div id="yearWrap">'+year(String(member.year))+'</div>',
+  'Save changes',async d=>{
+   await api(path()+'/'+id,{
+    number:d.number,surname:d.surname,given:d.given,middle:d.middle,
+    group:d.group,year:d.group==='officers'?d.year:d.group,version:member.version
+   },'PATCH')
+   await saved('Student updated')
+  })
+ const groupSelect=el<HTMLSelectElement>('[name=group]',modal)
+ const yearWrap=el('#yearWrap',modal)
+ const sync=()=>{yearWrap.hidden=groupSelect.value!=='officers'}
+ groupSelect.onchange=sync
+ sync()
+}
+actions.removeMember=id=>{
+ const member=members.find(p=>p.id===id)
+ if(!member)return
+ form('Remove '+member.name,
+  `<p><strong>${esc(member.name)}</strong> · ${esc(member.number)}</p><p>Removes this student from the current semester's roster, along with any attendance marks and lookup code for this semester. Students with posted fines or payment receipts cannot be removed.</p>`+field('reason','Reason'),
+  'Remove student',async d=>{
+   await api(path()+'/'+id,{version:member.version,reason:d.reason},'DELETE')
+   await saved('Student removed')
+  })
 }
 actions.add=()=>entry(false)
 actions.paste=()=>entry(true)
