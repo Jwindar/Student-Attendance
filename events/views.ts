@@ -73,11 +73,38 @@ export async function events(req:Request,env:Env,path:string){
  }
  admin(actor)
  if(actor.groups.length) error(403,'Unrestricted administrator required')
- if(req.method!==(path==='/settings'?'PUT':target&&!action?'PATCH':'POST')) error(404,'Unknown route')
+ const allowed=path==='/settings'?['PUT']:target&&!action?['PATCH','DELETE']:['POST']
+ if(!allowed.includes(req.method)) error(404,'Unknown route')
  const input=object(await req.json())
  const info={actor:actor.id,scope:'events',key:req.headers.get('Idempotency-Key')??'',payload:{path,input}}
  const saved=await replay(db,info)
  if(saved) return saved
+ if(req.method==='DELETE'&&target&&!action){
+   const before=await day(db,target[1])
+   await writable(db,before.term_id)
+   if(input.version!==before.version) error(409,'Day changed')
+   const reason=label(input.reason,500)
+   const locked=await first(db,`SELECT 1 FROM allocations a JOIN obligations o ON o.id=a.obligation_id WHERE o.day_id=?
+     UNION ALL SELECT 1 FROM carry_links c JOIN obligations o ON o.id=c.obligation_id WHERE o.day_id=? LIMIT 1`,
+     before.id,before.id)
+   if(locked) error(409,'Cannot delete an event with payment receipts or carried-over balances')
+   return record(db,{...info,id:before.id,version:before.version+1,changes:[{kind:'day',id:before.id,before,after:{action:'delete',reason}}]},()=>[
+     accessGuard(db,actor),
+     writeGuard(db,before.term_id),
+     guard(db,'EXISTS(SELECT 1 FROM days WHERE id=? AND version=?)',before.id,before.version),
+     guard(db,'NOT EXISTS(SELECT 1 FROM allocations a JOIN obligations o ON o.id=a.obligation_id WHERE o.day_id=?)',before.id),
+     guard(db,'NOT EXISTS(SELECT 1 FROM carry_links c JOIN obligations o ON o.id=c.obligation_id WHERE o.day_id=?)',before.id),
+     sql(db,'DELETE FROM adjustments WHERE obligation_id IN (SELECT id FROM obligations WHERE day_id=?)',before.id),
+     sql(db,'DELETE FROM obligations WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM cells WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM billing_previews WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM import_previews WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM eligibility_previews WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM eligibility WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM checkpoints WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM days WHERE id=?',before.id)
+   ])
+ }
  const batch:D1PreparedStatement[]=[accessGuard(db,actor)]
  if(path==='/settings'){
    const before=await settings(db)

@@ -3,9 +3,10 @@ import {state as s,admin,can,pages,refresh,visible,saved} from './state'
 import {tabs} from './roster'
 import {kindLabel} from './events'
 
-export function grid(data:any,edit=false,only='',changed=new Set<string>(),payments=false){
- const days=data.days.map((d:any)=>({...d,checks:d.checkpoints.filter((c:any)=>!only||c.id===only)})).filter((d:any)=>d.checks.length)
+export function grid(data:any,edit=false,only='',changed=new Set<string>(),payments=false,showTotal=true){
+ const days=data.days.filter((d:any)=>!only||d.id===only).map((d:any)=>({...d,checks:d.checkpoints})).filter((d:any)=>d.checks.length)
  const heads=['<th rowspan="4" class="pin">Student name</th>','','','']
+ const head=(_c:any,label:string,span=1)=>`<th rowspan="${span}">${esc(label)}</th>`
  for(const d of days){
  const time=d.checks.filter((c:any)=>c.kind!=='UNIFORM')
  if(time.length){
@@ -18,11 +19,6 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>(),payme
  }
  }
  for(const c of d.checks.filter((c:any)=>c.kind==='UNIFORM'))heads[0]+=head(c,'Uniform',4)
- }
- function head(c:any,label:string,span=1){
- const cells=data.rows.map((p:any)=>p.cells[c.id]).filter(Boolean)
- const count=cells.filter((x:any)=>x.value==='checked').length
- return `<th rowspan="${span}">${esc(label)}<br><small data-count="${esc(c.id)}">${count}/${cells.length}</small></th>`
  }
  heads[0]+='<th rowspan="4" class="money">Fines</th>'+(payments?'<th rowspan="4" class="money">Paid</th><th rowspan="4" class="money">Balance</th>':'')
  let total=0,paidTotal=0,dueTotal=0
@@ -38,9 +34,10 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>(),payme
  }).join('')).join('')+'<td class="money">'+money(p.fines)+'</td>'+(payments?'<td class="money">'+money(p.paid)+'</td><td class="money">'+money(p.due)+'</td>':'')+'</tr>'
  }).join('')
  const span=days.reduce((n:number,d:any)=>n+d.checks.length,1)
- return '<div class="sheet"><table class="grid"><thead>'+heads.map(h=>'<tr>'+h+'</tr>').join('')+'</thead><tbody>'+rows+'</tbody><tfoot><tr><td colspan="'+span+'">Group total</td><td class="money">'+money(total)+'</td>'+(payments?'<td class="money">'+money(paidTotal)+'</td><td class="money">'+money(dueTotal)+'</td>':'')+'</tr></tfoot></table></div>'
+ const foot=showTotal?'<tfoot><tr><td colspan="'+span+'">Group total</td><td class="money">'+money(total)+'</td>'+(payments?'<td class="money">'+money(paidTotal)+'</td><td class="money">'+money(dueTotal)+'</td>':'')+'</tr></tfoot>':''
+ return '<div class="sheet"><table class="grid"><thead>'+heads.map(h=>'<tr>'+h+'</tr>').join('')+'</thead><tbody>'+rows+'</tbody>'+foot+'</table></div>'
 }
-let pending=0,live=0
+let live=0
 pages.sheet=async v=>{
  const bar=tabs(),path='/terms/'+s.term.id+'/groups/'+s.group+'/sheet'
  const data=await api(path)
@@ -48,10 +45,9 @@ pages.sheet=async v=>{
  let focus='',query='',missing=false
  const editable=can('check')&&s.term.state==='open'
  const open=data.days.filter((d:any)=>['open','reopened'].includes(d.state))
- const allChecks=data.days.flatMap((d:any)=>d.checkpoints.map((c:any)=>[c.id,d.title+' · '+d.date+' · '+kindLabel(c.kind)]))
  const tick=++live
  v.innerHTML=`<div class="page-head"><div class="title-inline"><h1>Attendance</h1><small>${data.rows.length} students · ${data.days.length}${data.days.length===1?' event day':' event days'}</small></div><div class="row">${(admin()?btn('＋ Event','day'):'')+(can('roster')?btn('Manage roster','page:roster'):'')+(can('import')&&open.length?btn('Import CSV','chooseCsv','primary'):'')}</div></div>`+bar+
- '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Checkpoint">'+options([['','All checkpoints'],...allChecks])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Counts show checked / eligible. Fines update after finalization. '+(editable?'Click a cell to select, press Space to check/uncheck. Long-press, right-click or press Shift + F10 to excuse.':'Read-only sheet.')+'</small>'
+ '<div class="toolbar"><input class="grow" type="search" id="query" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Event">'+options([['','All events'],...data.days.map((d:any)=>[d.id,d.title+' · '+d.date])])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Fines update after finalization. '+(editable?'Click a cell to select, press Space to check/uncheck. Long-press, right-click or press Shift + F10 to excuse.':'Read-only sheet.')+'</small>'
  const matrix=el('#matrix')
  let selectedRow:string|undefined,selectedCell:string|undefined,focusAfterSave=false
  function selectCell(td:HTMLElement|null,focusTarget=true){
@@ -116,48 +112,110 @@ pages.sheet=async v=>{
  if(!day||!checkpoint||!person?.cells[checkpoint])return
  return {day,person,checkpoint,cell:person.cells[checkpoint]}
  }
- const busy=new Set<string>()
+ type Queued={day:any,person:string,checkpoint:string,value:string,reason?:string}
+ const confirmed=new Map<string,{value:string,version:number}>()
+ const queued=new Map<string,Queued>()
+ let flushing=false,needsDraw=false
  function merge(updates:any){
- if(!v.isConnected||updates.revision<data.revision)return
- if(updates.partial){
-  for(const patch of updates.rows){
-   const row=data.rows.find((p:any)=>p.id===patch.id)
-   if(row)Object.assign(row.cells,patch.cells)
-  }
-  data.revision=updates.revision
- }else if(!updates.unchanged)Object.assign(data,updates)
+  if(!v.isConnected||updates.revision<data.revision)return
+  if(updates.partial){
+   for(const patch of updates.rows){
+    const row=data.rows.find((p:any)=>p.id===patch.id)
+    if(row)Object.assign(row.cells,patch.cells)
+   }
+   data.revision=updates.revision
+  }else if(!updates.unchanged)Object.assign(data,updates)
  }
- async function write(day:any,checks:any[],key:string=crypto.randomUUID()){
- if(checks.some(c=>busy.has(c.person+':'+c.checkpoint)))return notify('Wait for this check to finish saving.')
- checks.forEach(c=>busy.add(c.person+':'+c.checkpoint))
- pending++
- const sync=el('#sync')
- sync.textContent='Saving…'
- try{
- const result=await api('/days/'+day.id+'/checks',{checks},'POST',key)
- if(result.revisionId)s.undo=result.revisionId
- const updated=await api(path+'?since='+data.revision)
- if(!v.isConnected)return
- merge(updated)
- if(pending===1){draw();sync.textContent='Saved'}
- const undo=el<HTMLButtonElement>('#undoLast',v)
- if(undo)undo.hidden=!s.undo
- }catch(e:any){
- sync.textContent='Review required'
- if(v.isConnected)draw()
- if(!v.isConnected)return
- if(e.status===409){show('This sheet changed','<p>Another edit was saved. Reload the latest values before checking again.</p>'+btn('Reload','refresh'));return}
- actions.retrySave=()=>{modal.close();return write(day,checks,key)}
- show('Save not confirmed','<p>'+esc(e.message)+'</p>'+btn('Retry','retrySave'))
- }finally{pending--;checks.forEach(c=>busy.delete(c.person+':'+c.checkpoint))}
+ function syncConfirmed(){
+  for(const row of data.rows)
+   for(const [cid,cell] of Object.entries<any>(row.cells))
+    if(!queued.has(row.id+':'+cid))confirmed.set(row.id+':'+cid,{value:cell.value,version:cell.version})
+ }
+ syncConfirmed()
+ function hasRemoteDiff(updates:any){
+  if(updates.unchanged)return false
+  if(!updates.partial)return true
+  return (updates.rows||[]).some((patch:any)=>Object.entries<any>(patch.cells).some(([cid,c])=>{
+   const prev=confirmed.get(patch.id+':'+cid)
+   return !prev||prev.value!==c.value||prev.version!==c.version
+  }))
+ }
+ function enqueue(day:any,items:Omit<Queued,'day'>[],redraw=false){
+  for(const item of items){
+   const row=data.rows.find((p:any)=>p.id===item.person)
+   if(row?.cells[item.checkpoint]){
+    row.cells[item.checkpoint].value=item.value
+    if(item.value==='excused')row.cells[item.checkpoint].reason=item.reason
+    else delete row.cells[item.checkpoint].reason
+   }
+   queued.set(item.person+':'+item.checkpoint,{day,...item})
+  }
+  if(redraw){needsDraw=true;draw()}
+  void flush()
+ }
+ async function flush(){
+  if(flushing)return
+  flushing=true
+  const sync=el('#sync')
+  try{
+   while(queued.size>0){
+    const first=queued.values().next().value!
+    const day=first.day
+    const batch:Queued[]=[]
+    for(const [k,item] of Array.from(queued.entries())){
+     if(item.day.id===day.id){batch.push(item);queued.delete(k)}
+    }
+    const checks=batch.filter(item=>{
+     const prev=confirmed.get(item.person+':'+item.checkpoint)
+     return item.value==='excused'||item.value!==prev?.value
+    }).map(item=>({
+     person:item.person,checkpoint:item.checkpoint,value:item.value,
+     ...(item.reason!==undefined?{reason:item.reason}:{}),
+     version:confirmed.get(item.person+':'+item.checkpoint)?.version??0
+    }))
+    if(!checks.length)continue
+    sync.textContent='Saving…'
+    const result=await api('/days/'+day.id+'/checks',{checks},'POST',crypto.randomUUID())
+    if(!v.isConnected)return
+    if(result.revisionId){
+     s.undo=result.revisionId
+     const undo=el<HTMLButtonElement>('#undoLast',v)
+     if(undo)undo.hidden=false
+    }
+    const sent=new Map(checks.map(c=>[c.person+':'+c.checkpoint,c]))
+    for(const {person,checkpoint,version} of result.versions||[]){
+     const k=person+':'+checkpoint,item=sent.get(k)
+     if(item)confirmed.set(k,{value:item.value,version})
+     const row=data.rows.find((p:any)=>p.id===person)
+     if(row?.cells[checkpoint])row.cells[checkpoint].version=version
+    }
+   }
+   sync.textContent='Saved'
+   const updated=await api(path+'?since='+data.revision)
+   if(v.isConnected&&queued.size===0){
+    const remoteChanged=hasRemoteDiff(updated)
+    merge(updated)
+    syncConfirmed()
+    if(needsDraw||remoteChanged)draw()
+    needsDraw=false
+   }
+  }catch(e:any){
+   sync.textContent='Review required'
+   queued.clear();needsDraw=false
+   if(!v.isConnected)return
+   try{merge(await api(path));syncConfirmed();draw()}catch{}
+   if(e.status===409)show('This sheet changed','<p>Another edit was saved. Reload the latest values before checking again.</p>'+btn('Reload','refresh'))
+   else show('Save not confirmed','<p>'+esc(e.message)+'</p>'+btn('Reload','refresh'))
+  }finally{
+   flushing=false
+   if(queued.size>0&&v.isConnected)void flush()
+  }
  }
  matrix.onchange=e=>{
  const input=e.target as HTMLInputElement,loc=locate(input)
  if(!loc)return
- const {day,person,checkpoint,cell}=loc
- if(document.activeElement===input||matrix.contains(document.activeElement))focusAfterSave=true
- input.disabled=true
- void write(day,[{person:person.id,checkpoint,version:cell.version,value:input.checked?'checked':'unchecked'}])
+ const {day,person,checkpoint}=loc
+ enqueue(day,[{person:person.id,checkpoint,value:input.checked?'checked':'unchecked'}])
  }
  function exception(target:HTMLElement){
  const loc=locate(target)
@@ -166,7 +224,7 @@ pages.sheet=async v=>{
  const excused=cell.value==='excused'
  form(excused?'Remove excuse':'Excuse attendance','<p>'+esc(studentLabel(person))+' · '+esc(day.title)+'</p>'+field('reason','Reason'),excused?'Set unchecked':'Excuse',v=>{
  modal.close()
- return write(day,[{person:person.id,checkpoint,version:cell.version,value:excused?'unchecked':'excused',reason:v.reason}])
+ enqueue(day,[{person:person.id,checkpoint,value:excused?'unchecked':'excused',reason:v.reason}],true)
  })
  }
  actions.excused=(_,b)=>exception(b)
@@ -220,10 +278,8 @@ pages.sheet=async v=>{
    if(!input)return
    const loc=locate(td)
    if(!loc)return
-   focusAfterSave=true
    input.checked=!input.checked
-   input.disabled=true
-   void write(loc.day,[{person:loc.person.id,checkpoint:loc.checkpoint,version:loc.cell.version,value:input.checked?'checked':'unchecked'}])
+   enqueue(loc.day,[{person:loc.person.id,checkpoint:loc.checkpoint,value:input.checked?'checked':'unchecked'}])
    return
   }
   if(!e.key.startsWith('Arrow')||!td)return
@@ -242,26 +298,30 @@ pages.sheet=async v=>{
  })
  actions.chooseCsv=()=>form('Import CSV',select('day','Open event',open.map((d:any)=>[d.id,d.title+' · '+d.date])),'Continue',d=>actions.csv(d.day,v))
  actions.range=()=>{
- const d=open.find((day:any)=>day.checkpoints.some((c:any)=>c.id===focus))
- if(!d)return notify('Choose a single open checkpoint first.')
- const list=data.rows.filter((p:any)=>p.cells[focus]&&p.cells[focus].value!=='excused')
- if(!list.length)return notify('No eligible students')
- const choices=list.map((p:any)=>[p.id,studentLabel(p)])
- form('Check a range',select('start','From',choices)+select('end','Through',choices),'Preview',x=>{
+ const candidateDays=focus?open.filter((day:any)=>day.id===focus):open
+ const openChecks=candidateDays.flatMap((d:any)=>d.checkpoints.map((c:any)=>[d.id+':'+c.id,(focus?'':d.title+' · ')+kindLabel(c.kind)]))
+ if(!openChecks.length)return notify('No open events available.')
+ if(!data.rows.length)return notify('No eligible students')
+ const choices=data.rows.map((p:any)=>[p.id,studentLabel(p)])
+ form('Check a range',select('target','Checkpoint',openChecks)+select('start','From',choices)+select('end','Through',choices),'Preview',x=>{
+ const [dayId,checkId]=x.target.split(':')
+ const d=open.find((day:any)=>day.id===dayId)
+ const list=data.rows.filter((p:any)=>p.cells[checkId]&&p.cells[checkId].value!=='excused')
  const lo=list.findIndex((p:any)=>p.id===x.start),hi=list.findIndex((p:any)=>p.id===x.end)
- const range=list.slice(Math.min(lo,hi),Math.max(lo,hi)+1).filter((p:any)=>p.cells[focus].value==='unchecked')
+ if(lo<0||hi<0)throw Error('Choose eligible students for this checkpoint.')
+ const range=list.slice(Math.min(lo,hi),Math.max(lo,hi)+1).filter((p:any)=>p.cells[checkId].value==='unchecked')
  if(!range.length)throw Error('No unchecked students in this range.')
  form('Confirm '+range.length+' checks',range.map((p:any)=>esc(studentLabel(p))).join(', '),'Confirm checks',()=>{
- modal.close();return write(d,range.map((p:any)=>({person:p.id,checkpoint:focus,value:'checked',version:p.cells[focus].version})))
+ modal.close();enqueue(d,range.map((p:any)=>({person:p.id,checkpoint:checkId,value:'checked'})),true)
  })
  })
  }
  const poll=async()=>{
  if(!v.isConnected||live!==tick){clearInterval(interval);return}
- if(document.hidden||pending||modal.open)return
+ if(document.hidden||flushing||queued.size>0||modal.open)return
  try{
  const updates=await api(path+'?since='+data.revision)
- if(!pending&&v.isConnected&&updates.rows&&updates.revision!==data.revision){merge(updates);draw()}
+ if(!flushing&&queued.size===0&&v.isConnected&&updates.rows&&updates.revision!==data.revision){merge(updates);syncConfirmed();draw()}
  }catch{if(v.isConnected)el('#sync').textContent='Sync interrupted'}
  }
  const interval=setInterval(poll,15000)

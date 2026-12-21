@@ -83,6 +83,7 @@ tfoot td{font-weight:650;background:#e8f2ed}
 .grid .money{font-weight:650;background:#edf6f0;min-width:86px}
 .grid td[data-cell]{cursor:pointer}
 .grid td[data-cell]:focus{outline:none}
+.grid td[data-cell] input[type=checkbox]:focus-visible{outline:none}
 .grid input[type=checkbox]:disabled{opacity:.85;cursor:default}
 .grid td:has(input:checked){font-weight:bold}
 .grid tbody tr.selected-row td{background:#e2f3ea}

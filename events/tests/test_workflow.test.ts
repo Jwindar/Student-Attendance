@@ -68,3 +68,38 @@ it('preserves checkpoint IDs and eligibility through transfers and reviewed corr
  expect(await preview()).toEqual(result)
  expect((await call(url+'/eligibility/confirm',{token})).status).toBe(409)
 })
+
+it('deletes events with unpaid fines and blocks non-admins, stale versions, or paid events',async()=>{
+ const {db,call,path,term}=await setup()
+ await db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('p','01','A','B','A B')").run()
+ await db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES(?,'p',1,0,'A B')").bind(term).run()
+ const make=async(title:string,date:string)=>{
+  const id=(await call(path,{...base,title,date,mode:'flat',rates:{student:{FLAT:10000}}})).body.id
+  await call('/days/'+id+'/open',{version:1})
+  const cp=await db.prepare('SELECT id FROM checkpoints WHERE day_id=? LIMIT 1').bind(id).first<string>('id')
+  await call('/days/'+id+'/checks',{checks:[{person:'p',checkpoint:cp,value:'checked',version:0}]})
+  const fin=(await call('/days/'+id+'/finalize/preview',{})).body
+  expect((await call('/days/'+id+'/finalize/confirm',{token:fin.token})).status).toBe(200)
+  return id
+ }
+ const unpaid=await make('Unpaid','2027-03-01')
+ expect((await (await fixture('officer')).call('/days/'+unpaid,{version:3,reason:'No'},'DELETE')).status).toBe(403)
+ expect((await call('/days/'+unpaid,{version:3,reason:'   '},'DELETE')).status).toBe(422)
+ expect((await call('/days/'+unpaid,{version:99,reason:'Mistake'},'DELETE')).status).toBe(409)
+ const del=()=>call('/days/'+unpaid,{version:3,reason:'Cancelled'},'DELETE','del-day-key')
+ const removed=await del()
+ expect(removed.status).toBe(200)
+ expect(await del()).toEqual(removed)
+ expect((await call('/days/'+unpaid,{version:3,reason:'Again'},'DELETE')).status).toBe(404)
+ expect(await db.prepare('PRAGMA foreign_key_check').first()).toBeNull()
+ for(const table of ['days','checkpoints','eligibility','cells','obligations']){
+  const col=table==='days'?'id':'day_id'
+  expect(await db.prepare(`SELECT count(*) n FROM ${table} WHERE ${col}=?`).bind(unpaid).first('n')).toBe(0)
+ }
+ const paid=await make('Paid','2027-03-02')
+ const ledger='/terms/'+term+'/people/p/receipts'
+ const version=(await call(ledger)).body.version
+ expect((await call(ledger,{version,amount:10000,reference:'R1',collectedAt:'2027-03-02T01:00:00Z'})).status).toBe(200)
+ expect((await call('/days/'+paid,{version:3,reason:'Cannot delete'},'DELETE')).status).toBe(409)
+ expect(await db.prepare('SELECT count(*) n FROM days WHERE id=?').bind(paid).first('n')).toBe(1)
+})

@@ -27,17 +27,17 @@ pages.history=async v=>{
  }
  actions.clearLog=()=>{cursors=[];filters={};selected='';modal.close();return pages.history(v)}
  if(!versions.length){v.insertAdjacentHTML('beforeend','<p>No changes yet.</p>');return}
- const current=versions.find((r:any)=>r.id===selected)||versions[0]
+ const grouped:any[]=[]
+ for(const r of versions){
+  const prev=grouped.at(-1)
+  if(prev&&prev.actorId===r.actorId){prev.count++;continue}
+  grouped.push({...r,count:1})
+ }
+ const current=grouped.find((r:any)=>r.id===selected)||versions.find((r:any)=>r.id===selected)||grouped[0]
  const changes=current.changes||data.changes||[]
  const changed=new Set<string>(changes.map((x:any)=>x.person+':'+x.checkpoint))
  const rows=data.sheet.rows.filter((p:any)=>allRows||!changes.some((c:any)=>c.person)||changes.some((x:any)=>x.person===p.id))
- let last=''
- const side=versions.map((r:any)=>{
- const date=new Date(r.time).toLocaleDateString()
- const heading=last===date?'':'<div class="eyebrow">'+esc(date)+'</div>'
- last=date
- return heading+`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(stamp(r.time))}</strong><small>${esc(r.actor)} · ${esc(r.source||r.action)}</small>${r.current?'<small>Current version</small>':''}</button>`
- }).join('')
+ const side=grouped.map((r:any)=>`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(r.actor)}</strong><small>${r.count>1?r.count+' edits · ':''}${esc(r.source||r.action)} · ${esc(stamp(r.time))}</small>${r.current?'<small>Current version</small>':''}</button>`).join('')
  const canRestore=admin()&&!current.current&&s.term.state==='open'
  const nav=btn('Previous','prev')+btn('Next','next')+btn(allRows?'Changed rows':'All rows','toggleRows')
  v.insertAdjacentHTML('beforeend',`<div class="history"><div class="stack" style="align-content:start;min-width:0"><div class="spread"><h3>${esc(stamp(current.time))}</h3>${canRestore?btn('Restore this version','restore:'+current.id,'primary'):''}</div>

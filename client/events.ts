@@ -7,7 +7,7 @@ pages.days=async v=>{
  days=(await api('/terms/'+s.term.id+'/days')).days
  const edit=s.term.state==='open'
  v.innerHTML=title('Events','Attendance sessions and fines for each date',edit?btn('＋ Create event','day','primary'):'')+
- (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+(d.state==='draft'?btn('Open attendance','openDay:'+d.id,'primary'):btn('Eligibility','eligible:'+d.id)+btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary'))):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
+ (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+(d.state==='draft'?btn('Open attendance','openDay:'+d.id,'primary'):btn('Eligibility','eligible:'+d.id)+btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary')))+btn('Delete','deleteDay:'+d.id,'danger'):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
 }
 actions.openDay=async id=>{
  await api('/days/'+id+'/open',{version:days.find(d=>d.id===id).version})
@@ -16,6 +16,14 @@ actions.openDay=async id=>{
 actions.reopen=id=>form('Reopen attendance','<p>Posted charges stay in place until you finalize again.</p>'+field('reason','Reason'),'Reopen',async d=>{
  await api('/days/'+id+'/reopen',{...d,version:days.find(day=>day.id===id).version});await saved()
 })
+actions.deleteDay=id=>{
+ const d=days.find(day=>day.id===id)
+ if(!d)return
+ form('Delete event',`<p><strong>${esc(d.title)}</strong> · ${esc(d.date)}</p><p>Permanently deletes this event, its attendance marks, and any unpaid fines. Events with payment receipts or carried-over balances cannot be deleted.</p>`+field('reason','Reason'),'Delete event',async v=>{
+  await api('/days/'+id,{version:d.version,reason:v.reason},'DELETE')
+  await saved('Event deleted')
+ })
+}
 actions.day=async id=>{
  const defaults=id?null:await api('/settings')
  const d=days.find(day=>day.id===id)||{rates:defaults?.rates,sessions:['AM','PM'],groups:groups.map(g=>g[0]),mode:'check'}

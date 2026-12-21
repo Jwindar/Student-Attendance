@@ -58,9 +58,10 @@ export async function publicView(req:Request,db:D1Database,token:string,lookup:b
    ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,bucket,now+60000)
   if(!limit||limit.attempts>10)error(429,'Too many attempts. Retry in a minute.')
   const data=await req.json<Record<string,unknown>>().catch(unavailable)
-  if(typeof data?.number!=='string'||typeof data.code!=='string'||Object.keys(data).length!==2)unavailable()
-  person=(await first<{person_id:string}>(db,`SELECT c.person_id FROM people p JOIN lookup_codes c ON c.person_id=p.id
-   WHERE c.term_id=? AND p.number=? AND c.digest=?`,t,data.number,await digest(data.code)))?.person_id
+  const number=typeof data?.number==='string'?data.number.trim():''
+  if(!number||number.length>128)unavailable()
+  person=(await first<{person_id:string}>(db,`SELECT m.person_id FROM people p JOIN memberships m ON m.person_id=p.id
+   WHERE m.term_id=? AND p.number=?`,t,number))?.person_id
   if(!person)unavailable()
  }
  return projection(db,t,mode,!!payments,person)

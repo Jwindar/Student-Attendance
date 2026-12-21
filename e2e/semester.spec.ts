@@ -85,7 +85,7 @@ test('full semester from setup through checks, collections, sharing, mixed gradu
  await expect(page.locator('tbody tr .money')).toHaveText('₱0')
  await page.setViewportSize({width:390,height:844})
  await page.locator('#focus').selectOption({index:1})
- await expect(page.locator('.grid tbody input')).toHaveCount(1)
+ await expect(page.locator('.grid tbody input')).toHaveCount(2)
  await page.setViewportSize({width:1366,height:850})
  await click('History')
  await expect(page.locator('.version').first()).toContainText('Test Administrator')
@@ -162,13 +162,9 @@ test('full semester from setup through checks, collections, sharing, mixed gradu
  await click('Enable link')
  const privateLink=await page.locator('#shared').inputValue()
  await click('Close')
- await click('Issue code')
- await page.locator('dialog').getByRole('button',{name:'Issue code'}).click()
- const studentCode=await page.locator('#shared').inputValue()
- await click('Close')
+ await expect(page.getByRole('button',{name:'Copy link'})).toHaveCount(1)
  await reader.goto(privateLink)
  await reader.locator('[name=number]').fill('0017')
- await reader.locator('[name=code]').fill(studentCode)
  await reader.getByRole('button',{name:'View my attendance'}).click()
  await expect(reader.locator('tbody')).toContainText('₱15')
  await expect(reader.locator('tbody')).not.toContainText('0017')
@@ -358,6 +354,9 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await page.getByRole('button',{name:'Toggle sidebar'}).click()
  await expect(page.locator('aside')).toBeVisible()
 
+ // Present counts should be removed from column headers
+ await expect(page.locator('.grid thead')).not.toContainText('0/2')
+
  // Click cell (near edge, outside checkbox) to select cell & highlight row
  const td=page.locator('.grid tbody tr').first().locator('td[data-cell]').first()
  const box=(await td.boundingBox())!
@@ -365,17 +364,35 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await expect(td).toHaveClass(/selected/)
  await expect(page.locator('.grid tbody tr').first()).toHaveClass(/selected-row/)
 
- // Press Space to toggle checkbox and save
+ // Rapidly check two cells without waiting for Saved between them
+ await page.keyboard.press('Space')
+ await page.keyboard.press('ArrowRight')
  await page.keyboard.press('Space')
  await expect(page.locator('#sync')).toHaveText('Saved')
- await expect(td.locator('input[type=checkbox]')).toBeChecked()
+ await expect(page.locator('.grid tbody tr').first().locator('input[type=checkbox]').nth(0)).toBeChecked()
+ await expect(page.locator('.grid tbody tr').first().locator('input[type=checkbox]').nth(1)).toBeChecked()
 
  // Press Shift+F10 to open excuse dialog
  await page.keyboard.press('Shift+F10')
  await expect(page.locator('dialog')).toContainText('Excuse attendance')
  await click('Close')
 
- // Shared whole-sheet shows group tabs, 4-row grouped header, and disabled checkboxes
+ // Add a second event and verify the Event dropdown filters columns by event
+ await click('＋ Event')
+ await field('title').fill('Seminar')
+ await field('date').fill('2026-08-20')
+ await click('Save event')
+ await expect(page.locator('dialog')).not.toBeVisible()
+ await click('Events')
+ await page.locator('article').filter({hasText:'Seminar'}).getByRole('button',{name:'Open attendance'}).click()
+ await click('First Year')
+ await expect(page.locator('.grid thead')).toContainText('Assembly')
+ await expect(page.locator('.grid thead')).toContainText('Seminar')
+ await page.locator('#focus').selectOption({label:'Seminar · 2026-08-20'})
+ await expect(page.locator('.grid thead')).toContainText('Seminar')
+ await expect(page.locator('.grid thead')).not.toContainText('Assembly')
+
+ // Shared whole-sheet shows group tabs, 4-row grouped header, no counts, no Group total, and disabled checkboxes
  await click('Sharing')
  await click('＋ Create link')
  await field('mode').selectOption('sheet')
@@ -384,12 +401,21 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await click('Enable link')
  const link=await page.locator('#shared').inputValue()
  await click('Close')
+ // Create individual lookup too and verify Copy link button on both cards
+ await click('＋ Create link')
+ await field('mode').selectOption('lookup')
+ await click('Preview fields')
+ await click('Enable link')
+ await click('Close')
+ await expect(page.getByRole('button',{name:'Copy link'})).toHaveCount(2)
  const reader=await page.context().newPage()
  await reader.goto(link)
  await expect(reader.locator('#pubTabs button')).toHaveCount(5)
  await expect(reader.locator('#pubMatrix thead tr')).toHaveCount(4)
  await expect(reader.locator('#pubMatrix thead')).toContainText('Assembly')
- await expect(reader.locator('#pubMatrix thead')).toContainText('1/2')
+ await expect(reader.locator('#pubMatrix thead')).not.toContainText('1/2')
+ await expect(reader.locator('#pubMatrix thead')).not.toContainText('0/2')
+ await expect(reader.locator('#pubMatrix tfoot')).toHaveCount(0)
  await expect(reader.locator('#pubMatrix tbody input[type=checkbox]').first()).toBeChecked()
  await expect(reader.locator('#pubMatrix tbody input[type=checkbox]').first()).toBeDisabled()
  await expect(reader.locator('#pubMatrix tbody')).toContainText('Alice')
@@ -398,4 +424,17 @@ test('collapsible sidebar, cell selection, Space/Shift+F10, and segmented shared
  await expect(reader.locator('#pubMatrix tbody')).toContainText('Cara')
  await expect(reader.locator('#pubMatrix tbody')).not.toContainText('Alice')
  await reader.close()
+
+ // History collapses consecutive edits by the same access account into one entry
+ await click('History')
+ await expect(page.locator('.version')).toHaveCount(1)
+ await expect(page.locator('.version').first()).toContainText('Test Administrator')
+
+ // Delete event removes Seminar from Events
+ await click('Events')
+ await page.locator('article').filter({hasText:'Seminar'}).getByRole('button',{name:'Delete'}).click()
+ await field('reason').fill('Cancelled event')
+ await click('Delete event')
+ await expect(page.locator('dialog')).not.toBeVisible()
+ await expect(page.locator('article').filter({hasText:'Seminar'})).toHaveCount(0)
 })

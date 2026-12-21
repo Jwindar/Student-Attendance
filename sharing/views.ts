@@ -31,10 +31,10 @@ export async function sharing(req:Request,env:Env,path:string){
    return projection(db,t,mode,payments==='1',null)
   }
   await term(db,t)
-  const rows=await all<Share>(db,'SELECT id,mode,payments,active FROM shares WHERE term_id=? AND active=1',t)
+  const rows=await all<Share>(db,'SELECT id,mode,payments,active,token FROM shares WHERE term_id=? AND active=1',t)
   const codes=await all<{person_id:string,version:number}>(db,'SELECT person_id,version FROM lookup_codes WHERE term_id=?',t)
   const codeVersions=Object.fromEntries(codes.map(c=>[c.person_id,c.version]))
-  return {codeVersions,shares:rows.map(row=>({...row,active:true,payments:!!row.payments}))}
+  return {codeVersions,shares:rows.map(({token,...row})=>({...row,active:true,payments:!!row.payments,url:token?'/s/'+token:null}))}
  }
  if(req.method!=='POST'||target?.[2])error(404,'Unknown route')
  const data=await req.json<Record<string,unknown>>()
@@ -64,10 +64,10 @@ export async function sharing(req:Request,env:Env,path:string){
   if((mode!=='lookup'&&mode!=='sheet')||typeof payments!=='boolean')error(422,'Invalid settings')
   if(old){
    batch.push(guard(db,'EXISTS(SELECT 1 FROM shares WHERE id=? AND active=1 AND version=?)',old.id,old.version),
-    sql(db,'UPDATE shares SET active=0,version=version+1 WHERE id=?',old.id))
+    sql(db,'UPDATE shares SET active=0,token=NULL,version=version+1 WHERE id=?',old.id))
    if(revoke){id=old.id;version=old.version+1}
   }
-  if(!revoke)batch.push(sql(db,'INSERT INTO shares(id,term_id,mode,payments,digest) VALUES (?,?,?,?,?)',id,t,mode,+payments,hash))
+  if(!revoke)batch.push(sql(db,'INSERT INTO shares(id,term_id,mode,payments,digest,token) VALUES (?,?,?,?,?,?)',id,t,mode,+payments,hash,secret))
  }
  const changes=[{kind:person?'lookupCode':'share',id,before:old?{id:old.id,active:true}:null,
   after:{termId:t,version,active:!revoke,mode:person?'lookup':old?.mode??data.mode??'lookup'}}]

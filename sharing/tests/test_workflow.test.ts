@@ -8,15 +8,15 @@ it('test_public_scope',async()=>{
   db.prepare("INSERT INTO people VALUES ('p','007','Lee','Jo','','Jo Lee',1),('q','008','Yu','Bo','','Bo Yu',1)"),
   db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES ('t','p',2,0,'Jo Lee'),('other','q',1,0,'Bo Yu')")
  ])
- const path='/terms/t/shares',issue='/terms/t/people/p/code'
+ const path='/terms/t/shares'
  expect((await call(path)).body.shares).toEqual([])
  expect((await (await fixture('officer')).call(path)).status).toBe(403)
  const sheet=(await call(path,{mode:'sheet',payments:false})).body
  const lookup=(await call(path,{mode:'lookup',payments:true})).body
- expect((await call(issue,{})).status).toBe(422)
- const {code}=(await call(issue,{version:0})).body
- expect((await call(path)).body.codeVersions).toEqual({p:1})
- expect((await call(issue,{version:0})).status).toBe(409)
+ expect((await call(path)).body.shares).toEqual(expect.arrayContaining([
+  expect.objectContaining({id:sheet.id,mode:'sheet',url:sheet.url}),
+  expect.objectContaining({id:lookup.id,mode:'lookup',url:lookup.url})
+ ]))
  await db.prepare("UPDATE terms SET active=0").run()
  await db.prepare("UPDATE terms SET active=1 WHERE id='other'").run()
  const person={name:'Jo Lee',group:'2',checks:[],fines:0}
@@ -25,26 +25,23 @@ it('test_public_scope',async()=>{
  expect(result).toEqual((await call(path+'/preview?mode=sheet&payments=0')).body)
  expect((await call(sheet.url+'?term=other')).status).toBe(404)
  expect((await call(lookup.url)).body).toEqual({mode:'lookup',term:result.term})
- const find=(number:string,code:string)=>call(lookup.url+'/lookup',{number,code})
+ const find=(number:string)=>call(lookup.url+'/lookup',{number})
  const preview=(await call(path+'/preview?mode=lookup&payments=1')).body
  expect(preview).toEqual({mode:'lookup',term:result.term,headers:[],rows:[{...person,paid:0,due:0}]})
- expect((await find('007',code)).body).toEqual(preview)
+ expect((await find('007')).body).toEqual(preview)
  expect((await call('/terms/other/shares/'+sheet.id+'/rotate',{})).status).toBe(404)
- const invalid=await find('008',code)
- expect(invalid.status).toBe(404)
- expect(invalid).toEqual(await find('007','bad'))
- expect((await call(issue,{version:1})).status).toBe(200)
- expect((await find('007',code)).status).toBe(404)
- for(let n=0;n<6;n++)expect((await find('007','bad')).status).toBe(404)
- expect((await find('007','bad')).status).toBe(429)
+ expect((await find('008')).status).toBe(404)
+ for(let n=0;n<8;n++)expect((await find('bad')).status).toBe(404)
+ expect((await find('bad')).status).toBe(429)
  const replacement=(await call(path+'/'+sheet.id+'/rotate',{})).body
  expect((await call(sheet.url)).status).toBe(404)
  expect((await call(replacement.url)).body).toEqual(result)
  await call('/shares/'+replacement.id+'/revoke',{})
  expect((await call(replacement.url)).status).toBe(404)
+ expect((await db.prepare('SELECT token FROM shares WHERE active=0').all()).results.every((r:any)=>r.token===null)).toBe(true)
  const audit=JSON.stringify(await db.prepare('SELECT * FROM changes').all())
- expect(audit).not.toContain(code)
  expect(audit).not.toContain(sheet.url.slice(3))
+ expect(audit).not.toContain(lookup.url.slice(3))
 })
 
 it('excludes carried obligations and payments from shared balances',async()=>{

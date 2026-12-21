@@ -1,4 +1,4 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,select,shell,show,submit,title,studentLabel} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,notify,select,shell,show,submit,title} from './ui'
 import {state as s,groups,pages,refresh,saved} from './state'
 import {grid} from './sheet'
 const path=()=>'/terms/'+s.term.id+'/shares'
@@ -35,7 +35,7 @@ function publicGrid(result:any,group?:string){
   return {id:String(idx),name:p.name,fines:p.fines,paid:p.paid,due:p.due,cells}
  })
  const visibleDays=days.map((d:any)=>({...d,checkpoints:d.checkpoints.filter((c:any)=>used.has(c.id))})).filter((d:any)=>d.checkpoints.length)
- return grid({days:visibleDays,rows},false,'',new Set(),payments)
+ return grid({days:visibleDays,rows},false,'',new Set(),payments,false)
 }
 function projection(result:any,group?:string){
  if(result.mode==='sheet'){
@@ -56,14 +56,22 @@ async function publish(data:any,suffix=''){
  if(!result.url)throw Error('The link was already issued. Select Replace link to get a fresh one.')
  reveal(new URL(result.url,location.origin).href,'New semester link')
 }
+let activeShares:any[]=[]
 pages.shares=async v=>{
  const {shares}=await api(path())
+ activeShares=shares
  const open=s.term.state==='open'
  v.innerHTML=title('Sharing','Read-only links for '+s.term.year+' · '+s.term.semester,open?btn('＋ Create link','newShare','primary'):'')+
  '<div class="cards">'+['lookup','sheet'].map(mode=>{
  const row=shares.find((x:any)=>x.mode===mode&&x.active)
- return '<section class="card stack"><h2>'+label(mode)+'</h2><p>'+(row?'Sharing enabled · '+(row.payments?'Payments visible':'Payments hidden'):'Sharing disabled')+'</p><p>'+(mode==='sheet'?'Anyone with the link can view the entire semester.':'Each student enters their ID number and private access code.')+'</p><div class="row">'+(row?btn('Unshare','unshare:'+row.id,'danger')+(open?btn('Replace link','rotate:'+row.id)+(mode==='lookup'?btn('Issue code','code'):''):''):'')+'</div></section>'
+ return '<section class="card stack"><h2>'+label(mode)+'</h2><p>'+(row?'Sharing enabled · '+(row.payments?'Payments visible':'Payments hidden'):'Sharing disabled')+'</p><p>'+(mode==='sheet'?'Anyone with the link can view the entire semester.':'Each student enters their ID number to view their own attendance and fines.')+'</p><div class="row">'+(row?btn('Copy link','copyShare:'+row.id)+btn('Unshare','unshare:'+row.id,'danger')+(open?btn('Replace link','rotate:'+row.id):''):'')+'</div></section>'
  }).join('')+'</div>'
+}
+actions.copyShare=async(id,button)=>{
+ const row=activeShares.find((x:any)=>x.id===id)
+ if(!row?.url)return notify('Select Replace link once to enable copying this link.')
+ await navigator.clipboard.writeText(new URL(row.url,location.origin).href)
+ button.textContent='Copied'
 }
 actions.newShare=()=>form('Create a semester link',select('mode','Who can see attendance?', [['lookup','Individual lookup'],['sheet','Anyone with the link · whole sheet']])+check('payments','Show payments and remaining balance'),'Preview fields',async d=>{
  const body={mode:d.mode,payments:!!d.payments}
@@ -83,16 +91,6 @@ actions.rotate=id=>form('Replace link','<p>The current link will stop working im
 actions.unshare=id=>form('Disable sharing','<p>All visitors using this link will lose access.</p>','Unshare',async()=>{
  await api(path()+'/'+id+'/revoke',{});await saved('Link disabled')
 })
-actions.code=async()=>{
- const {codeVersions}=await api(path())
- const members=(await Promise.all(['1','2','3','4','officers'].map(g=>api('/terms/'+s.term.id+'/roster?group='+g)))).flatMap(x=>x.members)
- if(!members.length)throw Error('Add students to this semester first.')
- form('Issue private code',select('person','Student',members.map(p=>[p.id,studentLabel(p)]))+'<p>Any previous code for this student will stop working.</p>','Issue code',async d=>{
- const {code}=await api('/terms/'+s.term.id+'/people/'+d.person+'/code',{version:codeVersions[d.person]??0})
- if(!code)throw Error('The code was already issued. Issue a new code to replace it.')
- reveal(code,'Private student code')
- })
-}
 pages.public=async()=>{
  const base=location.pathname
  if(!/^\/s\/[A-Za-z0-9_-]+$/.test(base))throw Error('Invalid link')
@@ -142,6 +140,6 @@ pages.public=async()=>{
   publicGrid(result)+'</section>'
  }
  if(data.mode==='sheet')return display(data)
- app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form>'+field('number','Student ID number')+field('code','Private access code','','password','required autocomplete="off"')+submit('View my attendance')+'</form>')
+ app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form>'+field('number','Student ID number')+submit('View my attendance')+'</form>')
  bind(el('form'),async d=>display(await api(base+'/lookup',d)))
 }
