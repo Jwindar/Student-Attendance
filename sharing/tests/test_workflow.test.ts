@@ -98,6 +98,43 @@ it('hides unreviewed and reopened events from the shared portal until finalized'
  expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body.rows).toEqual(shown.rows)
  expect((await call(day+'/reopen',{version:confirmed.body.version,reason:'Recheck'})).status).toBe(200)
  expect((await call(sheet.url)).body.headers).toEqual([])
- expect((await call(sheet.url)).body.rows).toEqual([{...empty,fines:10000}])
- expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body.headers).toEqual([])
+ expect((await call(sheet.url)).body.rows).toEqual([empty])
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty]})
+})
+
+it('calculates student, officer, and uniform fines accurately on admin and shared views',async()=>{
+ const {db,call}=await fixture()
+ const t=(await call('/terms',{year:'2026',semester:'1',active:true})).body.id
+ await db.batch([
+  db.prepare("INSERT INTO people(id,number,surname,given,name) VALUES('s1','101','Cruz','Ana','Cruz, Ana'),('s2','102','Diaz','Ben','Diaz, Ben'),('o1','201','Lim','Cal','Lim, Cal'),('o2','202','Tan','Dee','Tan, Dee')"),
+  db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES (?,'s1',1,0,'Cruz, Ana'),(?,'s2',1,0,'Diaz, Ben'),(?,'o1',2,1,'Lim, Cal'),(?,'o2',2,1,'Tan, Dee')").bind(t,t,t,t)
+ ])
+ const dayId=(await call('/terms/'+t+'/days',{title:'Uniform Day',date:'2026-12-21',sessions:['AM','PM'],uniform:true,mode:'check'})).body.id
+ const day='/days/'+dayId
+ const cps=(await db.prepare('SELECT id,kind FROM checkpoints WHERE day_id=?').bind(dayId).all<{id:string,kind:string}>()).results
+ const cp=(kind:string)=>cps.find(c=>c.kind===kind)!.id
+ expect((await call(day+'/checks',{checks:[
+  {person:'s1',checkpoint:cp('AM_IN'),value:'checked',version:0},
+  {person:'o1',checkpoint:cp('AM_IN'),value:'checked',version:0},
+  {person:'o1',checkpoint:cp('UNIFORM'),value:'checked',version:0}
+ ]})).status).toBe(200)
+ const fin=(await call(day+'/finalize/preview',{})).body
+ expect((await call(day+'/finalize/confirm',{token:fin.token})).status).toBe(200)
+ const g1=(await call('/terms/'+t+'/groups/1/sheet')).body.rows
+ const go=(await call('/terms/'+t+'/groups/officers/sheet')).body.rows
+ expect(g1.map((r:any)=>[r.id,r.fines])).toEqual([['s1',17500],['s2',20000]])
+ expect(go.map((r:any)=>[r.id,r.fines])).toEqual([['o1',15000],['o2',30000]])
+ const sharePath='/terms/'+t+'/shares'
+ const sheetShare=(await call(sharePath,{mode:'sheet',payments:false})).body
+ const lookupShare=(await call(sharePath,{mode:'lookup',payments:false})).body
+ const shared=(await call(sheetShare.url)).body
+ expect(shared.headers.some((h:string)=>h.endsWith(' · UNIFORM'))).toBe(true)
+ const expectedRows=[
+  {name:'Cruz, Ana',group:'1',checks:['checked','unchecked','unchecked','unchecked','unchecked'],fines:17500},
+  {name:'Diaz, Ben',group:'1',checks:['unchecked','unchecked','unchecked','unchecked','unchecked'],fines:20000},
+  {name:'Lim, Cal',group:'officers',checks:['checked','unchecked','unchecked','unchecked','checked'],fines:15000},
+  {name:'Tan, Dee',group:'officers',checks:['unchecked','unchecked','unchecked','unchecked','unchecked'],fines:30000}
+ ]
+ expect(shared.rows).toEqual(expectedRows)
+ expect((await call(lookupShare.url+'/lookup',{number:'201',surname:'Lim'})).body.rows).toEqual([expectedRows[2]])
 })

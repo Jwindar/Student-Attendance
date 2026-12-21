@@ -33,7 +33,7 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
    SELECT p.person_id,p.total,coalesce((SELECT sum(a.amount) FROM allocations a
     JOIN receipts r ON r.id=a.receipt_id WHERE a.obligation_id=p.id AND r.term_id=p.term_id
     AND NOT EXISTS(SELECT 1 FROM reversals WHERE receipt_id=r.id)),0) local_paid
-   FROM posted p WHERE p.term_id=? ${selected?'AND p.person_id=?':''}
+   FROM posted p JOIN days d ON d.id=p.day_id WHERE p.term_id=? AND d.state='finalized' ${selected?'AND p.person_id=?':''}
   ) GROUP BY person_id`,...args)
  const money=new Map(totals.map(row=>[row.person_id,row]))
  return {...base,headers:columns.map(k=>[k.date,k.title,k.kind].join(' · ')),
