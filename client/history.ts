@@ -3,15 +3,29 @@ import {admin,state as s,pages,saved} from './state'
 import {tabs} from './roster'
 import {grid} from './sheet'
 
+function value(x:any){
+ if(!x||typeof x!=='object')return x??'—'
+ return x.value??x.name??x.title??x.state??x.groupId??'—'
+}
+let filters:Record<string,string>={}
+let cursors:string[]=[]
 let selected='',allRows=false,index=0,scope=''
 pages.history=async v=>{
  const bar=tabs()
  const base='/terms/'+s.term.id+'/groups/'+s.group+'/history'
- if(scope!==base){scope=base;selected='';allRows=false}
- const data=await api(base+(selected?'?at='+selected:''))
+ if(scope!==base){scope=base;cursors=[];selected='';allRows=false;filters={}}
+ const data=await api(base+'?'+new URLSearchParams({...filters,cursor:cursors.at(-1)||"",...(selected?{at:selected}:{})}))
  const versions=data.versions
  if(!v.isConnected)return
- v.innerHTML=title('Version history','Read-only preview',btn('Back to sheet','page:sheet'))+bar
+ v.innerHTML=title('Version history','Read-only preview',btn('Filters','filterLog')+btn('Back to sheet','page:sheet'))+bar
+ actions.filterLog=async()=>{
+ const sheet=await api(base.replace('/history','/sheet'))
+ const all=[['','All']]
+ form('History filters',select('day','Event',[...all,...sheet.days.map((d:any)=>[d.id,d.date+' · '+d.title])],filters.day)+select('person','Student',[...all,...sheet.rows.map((p:any)=>[p.id,p.name])],filters.person)+field('date','Edit date (UTC)',filters.date,'date','')+select('source','Action',[...all,...['manual','import','restore','undo'].map(i=>[i,i])],filters.source)+btn('Clear filters','clearLog'),'Apply',async d=>{
+ cursors=[];filters=Object.fromEntries(Object.entries(d).filter(([,value])=>!!value));selected='';modal.close();await pages.history(v)
+ })
+ }
+ actions.clearLog=()=>{cursors=[];filters={};selected='';modal.close();return pages.history(v)}
  if(!versions.length){v.insertAdjacentHTML('beforeend','<p>No changes yet.</p>');return}
  const current=versions.find((r:any)=>r.id===selected)||versions[0]
  const changes=current.changes||data.changes||[]
@@ -22,16 +36,29 @@ pages.history=async v=>{
  const date=new Date(r.time).toLocaleDateString()
  const heading=last===date?'':'<div class="eyebrow">'+esc(date)+'</div>'
  last=date
- return heading+`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(stamp(r.time))}</strong><small>${esc(r.actor)} · ${esc(r.source||r.action)}</small>${r.id===versions[0].id?'<small>Current version</small>':''}</button>`
+ return heading+`<button type="button" class="version ${current.id===r.id?'selected':''}" data-do="version:${esc(r.id)}" data-search="${esc([r.actor,r.source,r.action,r.time].join(' ').toLowerCase())}"><strong>${esc(stamp(r.time))}</strong><small>${esc(r.actor)} · ${esc(r.source||r.action)}</small>${r.current?'<small>Current version</small>':''}</button>`
  }).join('')
- const canRestore=admin()&&current.id!==versions[0].id&&s.term.state==='open'
+ const canRestore=admin()&&!current.current&&s.term.state==='open'
  const nav=btn('Previous','prev')+btn('Next','next')+btn(allRows?'Changed rows':'All rows','toggleRows')
  v.insertAdjacentHTML('beforeend',`<div class="history"><div class="stack" style="align-content:start;min-width:0"><div class="spread"><h3>${esc(stamp(current.time))}</h3>${canRestore?btn('Restore this version','restore:'+current.id,'primary'):''}</div>
  <div class="row">${nav}<small>${data.sheet.rows.length-rows.length} unchanged rows hidden</small></div>
  ${grid({...data.sheet,rows},false,'',changed)}
- <details><summary>Edits (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,x.before?.value||x.before,x.after?.value||x.after].map(esc)))}</details>
- </div><section class="card stack timeline"><input id="filterHistory" type="search" placeholder="Filter by editor or action" aria-label="Filter versions">${side}</section></div>`)
+ <details><summary>Edits (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
+ </div><section class="card stack timeline"><input id="filterHistory" type="search" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
  const update=()=>pages.history(v)
+ actions.newer=()=>{cursors.pop();selected='';return update()}
+ actions.older=()=>{cursors.push(data.next);selected='';return update()}
+ const inspect=async(cell:HTMLElement,cursor='')=>{
+ const person=rows[Number(cell.closest('tr')!.dataset.row)].id
+ const {entries,next}=await api(base+'/cell?'+new URLSearchParams({person,cursor,checkpoint:cell.dataset.cell!}))
+ show('Cell history',entries.length?table(['When','Editor','Source','Before','After','Reason'],entries.map((item:any)=>[stamp(item.time),item.actor,item.source,value(item.before),value(item.after),item.reason].map(esc)))+(next?btn('Older edits','olderCell'):''):'<p>No recorded changes.</p>',true)
+ actions.olderCell=()=>inspect(cell,next)
+ }
+ v.querySelectorAll<HTMLElement>('td[data-cell]').forEach(td=>{
+ td.tabIndex=0;td.title='View cell history'
+ td.onclick=()=>inspect(td).catch(e=>notify(e.message))
+ td.onkeydown=e=>{if(e.key==='Enter')td.click()}
+ })
  el<HTMLInputElement>('#filterHistory').oninput=e=>v.querySelectorAll<HTMLElement>('.version').forEach(b=>b.hidden=!b.dataset.search!.includes((e.target as HTMLInputElement).value.toLowerCase()))
  actions.version=id=>{selected=id;index=0;return update()}
  actions.toggleRows=()=>{allRows=!allRows;return update()}
@@ -47,7 +74,11 @@ pages.history=async v=>{
  actions.restore=async id=>{
  const path='/history/'+id+'/restore/'
  const result=await api(path+'preview',{term:s.term.id,group:s.group})
- form('Review restoration','<p>'+esc(result.count)+' checks to restore · '+esc(result.skipped)+' skipped · Estimated change '+money(result.delta)+'</p><p>Restoring creates a new revision. Receipts are preserved.</p>'+field('reason','Reason for restoring'),'Restore',async d=>{
+ form('Review restoration','<p>'+esc(result.count)+' checks to restore · '+esc(result.skipped)+' skipped · Estimated change '+money(result.delta)+'</p><p>Restoring creates a new revision. Receipts are preserved.</p>'+(result.flags||[]).map((message:string)=>'<p>'+esc(message)+'</p>').join('')+
+  table(['Student','Check','Restore to'],(result.affected||[]).map((a:any)=>[
+    rows.find((p:any)=>p.id===a.person)?.name||data.sheet.rows.find((p:any)=>p.id===a.person)?.name||a.person,
+    data.sheet.days.flatMap((d:any)=>d.checkpoints).find((c:any)=>c.id===a.checkpoint)?.kind||a.checkpoint,a.value].map(esc)))+
+  field('reason','Reason for restoring'),'Restore',async d=>{
  await api(path+'confirm',{token:result.token,reason:d.reason});selected='';await saved('Version restored')
  })
  }
