@@ -38,27 +38,43 @@ function publicGrid(result:any,group?:string){
  const visibleDays=days.map((d:any)=>({...d,checkpoints:d.checkpoints.filter((c:any)=>used.has(c.id))})).filter((d:any)=>d.checkpoints.length)
  return grid({days:visibleDays,rows},false,'',new Set(),payments,false)
 }
+async function decodeImage(file:File):Promise<{source:CanvasImageSource,width:number,height:number,close?:()=>void}>{
+ if(typeof createImageBitmap==='function'){
+  try{
+   const bitmap=await createImageBitmap(file)
+   return {source:bitmap,width:bitmap.width,height:bitmap.height,close:()=>bitmap.close()}
+  }catch{}
+ }
+ const dataUrl=await new Promise<string>((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(String(reader.result||''))
+  reader.onerror=()=>reject(Error('Could not read image file.'))
+  reader.readAsDataURL(file)
+ })
+ const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
+  const elImg=new Image()
+  elImg.onload=()=>resolve(elImg)
+  elImg.onerror=()=>reject(Error('Could not read image file.'))
+  elImg.src=dataUrl
+ })
+ return {source:img,width:img.naturalWidth,height:img.naturalHeight}
+}
 async function compressImage(file:File):Promise<{mime:'image/jpeg',data:string}>{
- if(!file.type.startsWith('image/')) throw Error('Please choose image files only.')
- const url=URL.createObjectURL(file)
+ if(!file.type.startsWith('image/')&&!(!file.type&&/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name)))
+  throw Error('Please choose image files only.')
+ const decoded=await decodeImage(file)
  try{
-  const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
-   const elImg=new Image()
-   elImg.onload=()=>resolve(elImg)
-   elImg.onerror=()=>reject(Error('Could not read image file.'))
-   elImg.src=url
-  })
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d')
   if(!ctx) throw Error('Could not process image in this browser.')
   const maxBytes=180*1024
   for(const maxDim of [1280,960,720]){
-   const scale=Math.min(1,maxDim/Math.max(img.naturalWidth||1,img.naturalHeight||1))
-   canvas.width=Math.max(1,Math.round((img.naturalWidth||1)*scale))
-   canvas.height=Math.max(1,Math.round((img.naturalHeight||1)*scale))
+   const scale=Math.min(1,maxDim/Math.max(decoded.width||1,decoded.height||1))
+   canvas.width=Math.max(1,Math.round((decoded.width||1)*scale))
+   canvas.height=Math.max(1,Math.round((decoded.height||1)*scale))
    ctx.fillStyle='#ffffff'
    ctx.fillRect(0,0,canvas.width,canvas.height)
-   ctx.drawImage(img,0,0,canvas.width,canvas.height)
+   ctx.drawImage(decoded.source,0,0,canvas.width,canvas.height)
    for(const quality of [0.78,0.62,0.48,0.35]){
     const blob=await new Promise<Blob|null>(res=>canvas.toBlob(res,'image/jpeg',quality))
     if(blob&&blob.size>0&&blob.size<=maxBytes){
@@ -72,7 +88,7 @@ async function compressImage(file:File):Promise<{mime:'image/jpeg',data:string}>
   }
   throw Error('Could not compress image under 180 KB. Choose a smaller image.')
  }finally{
-  URL.revokeObjectURL(url)
+  decoded.close?.()
  }
 }
 function appealStatusTag(status:string){

@@ -7,6 +7,8 @@ import {strFromU8,unzipSync} from 'fflate'
 
 test.use({hasTouch:true})
 
+const csp=readFileSync(resolve('public/_headers'),'utf8').match(/Content-Security-Policy:\s*(.+)/)?.[1].trim()||''
+
 test.beforeEach(async({context})=>{
  reset()
  await context.route('**/*',async route=>{
@@ -20,7 +22,7 @@ test.beforeEach(async({context})=>{
    await route.fulfill({status:result.status,headers:Object.fromEntries(result.headers),body:await result.text()})
   }else{
    const path=url.pathname.startsWith('/assets/')||url.pathname.endsWith('.svg')?url.pathname:'/index.html'
-   await route.fulfill({path:resolve('dist','.'+path)})
+   await route.fulfill({path:resolve('dist','.'+path),headers:csp?{'Content-Security-Policy':csp}:undefined})
   }
  })
 })
