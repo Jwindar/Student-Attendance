@@ -104,18 +104,20 @@ function absenceSummary(result:any,isPreview=false){
  const payments=row.paid!==undefined
  const stats=`<div class="row"><div class="stat"><small>Total fines</small><strong>${money(row.fines)}</strong></div>${payments?`<div class="stat"><small>Paid</small><strong>${money(row.paid)}</strong></div><div class="stat"><small>Balance</small><strong>${money(row.due)}</strong></div>`:''}</div>`
  const items=list.length?`<ul class="absences">${list.map(a=>{
+  const missed=a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''
+  if(!isPreview&&a.appealOpen){
+   const until=a.appealDeadline?`<small>Appeal open until ${esc(new Date(a.appealDeadline).toLocaleDateString('en-PH',{dateStyle:'medium'}))}</small>`:''
+   return `<li class="absence-expandable"><details class="absence-drop"><summary><div class="grow"><strong>${esc(a.title)}</strong><small>${esc(a.date)}${missed}</small>${until}</div><strong class="money">${money(a.fee)}</strong></summary><div class="absence-actions">${btn('Upload proof of attendance','uploadProof:'+a.dayId)}</div></details></li>`
+  }
   let action=''
   if(!isPreview){
-   if(a.appealOpen){
-    const until=a.appealDeadline?`<small>Appeal open until ${esc(new Date(a.appealDeadline).toLocaleDateString('en-PH',{dateStyle:'medium'}))}</small>`:''
-    action=`<div class="absence-actions">${btn('Upload proof of attendance','uploadProof:'+a.dayId)}${until}</div>`
-   }else if(a.appealPending){
+   if(a.appealPending){
     action='<div class="absence-actions"><span class="tag status-pending">Appeal pending</span></div>'
-   }else if(a.missed?.length&&a.appealDeadline!=null&&Date.now()>a.appealDeadline){
+   }else if(!a.appealSubmitted&&a.missed?.length&&a.appealDeadline!=null&&Date.now()>a.appealDeadline){
     action='<div class="absence-actions"><small>Appeal window closed</small></div>'
    }
   }
-  return `<li><div class="grow"><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small>${action}</div><strong class="money">${money(a.fee)}</strong></li>`
+  return `<li><div class="grow"><strong>${esc(a.title)}</strong><small>${esc(a.date)}${missed}</small>${action}</div><strong class="money">${money(a.fee)}</strong></li>`
  }).join('')}</ul>`:''
  const appealsBlock=appealList.length?`<div class="appeals-sub stack"><h3>Appeals</h3><ul class="absences">${appealList.map(a=>{
   const cls=a.status==='approved'?' class="appeal-approved"':a.status==='rejected'?' class="appeal-rejected"':''

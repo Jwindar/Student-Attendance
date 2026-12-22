@@ -596,12 +596,18 @@ test('student uploads proof of attendance and staff approves or disapproves via 
  await student.locator('[name=surname]').fill('Santos')
  await student.getByRole('button',{name:'View my attendance'}).click()
  await expect(student.locator('#absenceSummary')).toContainText('₱50')
+ await expect(student.locator('#absenceSummary')).toContainText('Appeal open until')
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toBeHidden()
+ await student.locator('#absenceSummary summary').first().click()
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toBeVisible()
  await student.getByRole('button',{name:'Upload proof of attendance'}).click()
  await student.locator('dialog [name=files]').setInputFiles({name:'proof.png',mimeType:'image/png',buffer:tinyPng})
  await student.locator('dialog [name=note]').fill('Was present for AM IN')
  await student.locator('dialog button[type=submit]').click()
  await expect(student.locator('dialog')).not.toBeVisible()
  await expect(student.locator('#absenceSummary')).toContainText('Appeal pending')
+ await expect(student.locator('#absenceSummary')).not.toContainText('Appeal open until')
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toHaveCount(0)
  await expect(student.locator('#absenceSummary')).toContainText('Appeals')
  await expect(student.locator('#absenceSummary')).toContainText('Not yet reviewed')
 
@@ -610,10 +616,13 @@ test('student uploads proof of attendance and staff approves or disapproves via 
  await student.locator('[name=number]').fill('0018')
  await student.locator('[name=surname]').fill('Reyes')
  await student.getByRole('button',{name:'View my attendance'}).click()
+ await student.locator('#absenceSummary summary').first().click()
  await student.getByRole('button',{name:'Upload proof of attendance'}).click()
  await student.locator('dialog [name=files]').setInputFiles({name:'proof2.png',mimeType:'image/png',buffer:tinyPng})
  await student.locator('dialog button[type=submit]').click()
  await expect(student.locator('#absenceSummary')).toContainText('Appeal pending')
+ await expect(student.locator('#absenceSummary')).not.toContainText('Appeal open until')
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toHaveCount(0)
 
  // Staff opens Appeals sidebar -> Pending (2), approves Ana's AM IN
  await click('Appeals')
@@ -639,22 +648,26 @@ test('student uploads proof of attendance and staff approves or disapproves via 
  await expect(page.locator('article.appeal-rejected')).toContainText('Reyes, Ben')
  await expect(page.locator('article.appeal-rejected')).toContainText('Photo too blurry')
 
- // Ana sees Reviewed + remarks + updated ₱25 fine
+ // Ana sees Reviewed + remarks + updated ₱25 fine, with no deadline or upload button
  await student.getByRole('button',{name:'Clear'}).click()
  await student.locator('[name=number]').fill('0017')
  await student.locator('[name=surname]').fill('Santos')
  await student.getByRole('button',{name:'View my attendance'}).click()
  await expect(student.locator('#absenceSummary')).toContainText('₱25')
+ await expect(student.locator('#absenceSummary')).not.toContainText('Appeal open until')
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toHaveCount(0)
  await expect(student.locator('#absenceSummary .appeal-approved')).toContainText('Reviewed')
  await expect(student.locator('#absenceSummary .appeal-approved')).toContainText('Verified photo')
  await expect(student.locator('#absenceSummary .appeal-approved')).toContainText('AM IN')
 
- // Ben sees Rejected + remarks + unchanged ₱50 fine
+ // Ben sees Rejected + remarks + unchanged ₱50 fine, with no deadline or upload button
  await student.getByRole('button',{name:'Clear'}).click()
  await student.locator('[name=number]').fill('0018')
  await student.locator('[name=surname]').fill('Reyes')
  await student.getByRole('button',{name:'View my attendance'}).click()
  await expect(student.locator('#absenceSummary')).toContainText('₱50')
+ await expect(student.locator('#absenceSummary')).not.toContainText('Appeal open until')
+ await expect(student.getByRole('button',{name:'Upload proof of attendance'})).toHaveCount(0)
  await expect(student.locator('#absenceSummary .appeal-rejected')).toContainText('Rejected')
  await expect(student.locator('#absenceSummary .appeal-rejected')).toContainText('Photo too blurry')
  await student.close()

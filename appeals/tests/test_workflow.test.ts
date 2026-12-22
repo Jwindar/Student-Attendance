@@ -50,20 +50,16 @@ it('validates 7-day window, 1 pending appeal per event, and rejects no missed ch
  // Duplicate pending appeal rejected
  expect((await submit({})).status).toBe(409)
 
- // Lookup shows appealOpen=false, appealPending=true, and appeals subcategory
+ // Lookup shows appealOpen=false, appealPending=true, appealSubmitted=true, and appeals subcategory
  const lookup=(await call(share.url+'/lookup',{number:'001',surname:'santos'})).body
- expect(lookup.absences[0]).toMatchObject({dayId,appealOpen:false,appealPending:true})
+ expect(lookup.absences[0]).toMatchObject({dayId,appealOpen:false,appealPending:true,appealSubmitted:true})
  expect(lookup.appeals).toEqual([expect.objectContaining({id:ok.body.id,dayId,status:'pending',note:'Was in the back row',remarks:''})])
 
- // Rejecting allows resubmission up to 3 total attempts
+ // Rejecting does NOT allow re-uploading proof for the same event (limit: 1 appeal per event)
  expect((await call('/appeals/'+ok.body.id+'/review',{decision:'rejected',remarks:'Blurry photo',version:1})).status).toBe(200)
- const a2=await submit({images:[pngImg()]})
- expect(a2.status).toBe(200)
- expect((await call('/appeals/'+a2.body.id+'/review',{decision:'rejected',remarks:'Still blurry',version:1})).status).toBe(200)
- const a3=await submit({images:[jpegImg()]})
- expect(a3.status).toBe(200)
- expect((await call('/appeals/'+a3.body.id+'/review',{decision:'rejected',remarks:'No timestamp',version:1})).status).toBe(200)
- expect((await submit({})).status).toBe(409)
+ expect((await submit({images:[pngImg()]})).status).toBe(409)
+ const afterReject=(await call(share.url+'/lookup',{number:'001',surname:'santos'})).body
+ expect(afterReject.absences[0]).toMatchObject({dayId,appealOpen:false,appealPending:false,appealSubmitted:true})
 
  // Past 7-day window is rejected
  await db.prepare('UPDATE days SET finalized_at=? WHERE id=?').bind(Date.now()-APPEAL_WINDOW_MS-60000,dayId).run()
@@ -174,7 +170,7 @@ it('enforces officer check permissions, approves checkpoints atomically with fin
 })
 
 it('handles already-paid appeals, carried-over obligations, and prunes old reviewed images',async()=>{
- const {db,call,term,dayId,share:payShare,finalize}=await setup(true)
+ const {db,call,term,dayId,flatDayId,share:payShare,finalize}=await setup(true)
  await finalize(dayId)
 
  // p1 pays 5000 in full before appeal approval
@@ -231,11 +227,12 @@ it('handles already-paid appeals, carried-over obligations, and prunes old revie
  expect(carryLinks).toHaveLength(2)
  expect(carryLinks.reduce((s,l)=>s+l.amount,0)).toBe(5000)
 
- // Retention pruning: age a1 beyond IMAGE_RETENTION_MS; next appeal write prunes a1's image but keeps row & remarks
+ // Retention pruning: age a1 beyond IMAGE_RETENTION_MS; next appeal write (on flatDayId) prunes a1's image but keeps row & remarks
+ await finalize(flatDayId)
  await db.prepare('UPDATE appeals SET reviewed_at=? WHERE id=?').bind(Date.now()-IMAGE_RETENTION_MS-60000,a1).run()
  expect(await db.prepare('SELECT count(*) n FROM appeal_images WHERE appeal_id=?').bind(a1).first('n')).toBe(1)
  expect(await db.prepare('SELECT count(*) n FROM appeal_images WHERE appeal_id=?').bind(a2).first('n')).toBe(1)
- const a2Retry=(await call(payShare.url+'/appeals',{number:'002',surname:'Reyes',dayId,note:'Triggers prune',images:[webpImg()]})).body.id
+ const a2Retry=(await call(payShare.url+'/appeals',{number:'002',surname:'Reyes',dayId:flatDayId,note:'Triggers prune',images:[webpImg()]})).body.id
  expect(await db.prepare('SELECT count(*) n FROM appeal_images WHERE appeal_id=?').bind(a1).first('n')).toBe(0)
  expect(await db.prepare('SELECT count(*) n FROM appeal_images WHERE appeal_id=?').bind(a2).first('n')).toBe(1)
  expect(await db.prepare('SELECT count(*) n FROM appeal_images WHERE appeal_id=?').bind(a2Retry).first('n')).toBe(1)

@@ -52,7 +52,7 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
  const values=new Map(checks.map(c=>[c.person_id+':'+c.id,c.value]))
  const totals=batch[2].results as {person_id:string,fines:number,paid:number,due:number}[]
  const money=new Map(totals.map(row=>[row.person_id,row]))
- let absences:{dayId:string,date:string,title:string,missed:string[],fee:number,appealOpen:boolean,appealPending:boolean,appealDeadline:number|null}[]|undefined
+ let absences:{dayId:string,date:string,title:string,missed:string[],fee:number,appealOpen:boolean,appealPending:boolean,appealSubmitted:boolean,appealDeadline:number|null}[]|undefined
  let appeals:{id:string,dayId:string,title:string,date:string,status:string,note:string,createdAt:number,reviewedAt:number|null,remarks:string,approvedCheckpoints:string[]}[]|undefined
  if(selected){
   const feeRows=batch[3].results as {id:string,fee:number}[]
@@ -77,8 +77,9 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
   absences=[...byDay.values()].filter(a=>a.missed.length>0||a.fee>0).map(a=>{
    const appealDeadline=a.finalizedAt!=null?a.finalizedAt+APPEAL_WINDOW_MS:null
    const appealPending=pendingByDay.has(a.dayId)
-   const appealOpen=state==='open'&&a.missed.length>0&&appealDeadline!=null&&now<=appealDeadline&&!appealPending&&(countByDay.get(a.dayId)??0)<MAX_APPEALS_PER_EVENT
-   return {dayId:a.dayId,date:a.date,title:a.title,missed:a.missed,fee:a.fee,appealOpen,appealPending,appealDeadline}
+   const appealSubmitted=(countByDay.get(a.dayId)??0)>0
+   const appealOpen=state==='open'&&a.missed.length>0&&appealDeadline!=null&&now<=appealDeadline&&!appealSubmitted
+   return {dayId:a.dayId,date:a.date,title:a.title,missed:a.missed,fee:a.fee,appealOpen,appealPending,appealSubmitted,appealDeadline}
   })
  }
  return {...base,headers:columns.map(k=>[k.date,k.title,k.kind].join(' · ')),

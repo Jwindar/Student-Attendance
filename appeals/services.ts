@@ -8,7 +8,7 @@ import {writable,writeGuard} from '../terms/services'
 export const APPEAL_WINDOW_MS=7*24*60*60*1000
 export const MAX_IMAGES=2
 export const MAX_IMAGE_BYTES=200*1024
-export const MAX_APPEALS_PER_EVENT=3
+export const MAX_APPEALS_PER_EVENT=1
 export const IMAGE_RETENTION_MS=30*24*60*60*1000
 
 const ALLOWED_MIMES=new Set(['image/jpeg','image/webp','image/png'])
@@ -96,7 +96,7 @@ export async function submitAppeal(req:Request,db:D1Database,token:string){
  if(!elig||elig.missed<1) error(409,'No missed checks found for this event.')
  const existing=existingRes.results as {status:string}[]
  if(existing.some(a=>a.status==='pending')) error(409,'An appeal for this event is already pending review.')
- if(existing.length>=MAX_APPEALS_PER_EVENT) error(409,'Appeal limit reached for this event.')
+ if(existing.length>=MAX_APPEALS_PER_EVENT) error(409,'An appeal for this event has already been submitted.')
 
  const id=crypto.randomUUID()
  try{
@@ -114,7 +114,7 @@ export async function submitAppeal(req:Request,db:D1Database,token:string){
   ])
  }catch(e){
   if(/stale_state|UNIQUE constraint failed/i.test(String(e)))
-   error(409,'An appeal for this event is already pending review.')
+   error(409,'An appeal for this event has already been submitted.')
   throw e
  }
  return {id,status:'pending'}
