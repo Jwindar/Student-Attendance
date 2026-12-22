@@ -48,29 +48,6 @@ test('event schedule stays fixed while prices and name remain editable',async({p
  await expect(field('officerUNIFORM')).toHaveValue('125')
 })
 
-test('practice mode works without the API on a phone',async({page})=>{
- let requests=0
- page.on('request',r=>{if(r.url().includes('/api/'))requests++})
- await page.setViewportSize({width:390,height:844})
- await page.goto('https://rollbook.test/demo')
- await page.locator('#schedule').selectOption('PM')
- await expect(page.getByText('AM',{exact:true})).toHaveCount(0)
- await expect(page.locator('tbody tr').first().getByRole('checkbox')).toHaveCount(3)
- await page.locator('#uniform').uncheck()
- const first=page.locator('tbody tr').first()
- const old=await first.locator('.money').textContent()
- await first.getByRole('checkbox').first().tap()
- await expect(first.locator('.money')).not.toHaveText(old!)
- expect(await page.locator('#demoFee').evaluate(e=>getComputedStyle(e).fontSize)).toBe('16px')
- await page.locator('#demoFee').fill('450')
- await page.locator('#demoFee').press('Tab')
- await expect(page.locator('small').first()).toContainText('₱450')
- await page.getByRole('button',{name:'Officers'}).click()
- await expect(page.locator('#demoFee')).toHaveValue('50')
- await expect(page.locator('tbody')).not.toContainText('Aster, Lea')
- expect(requests).toBe(0)
-})
-
 test('full semester from setup through checks, collections, sharing, mixed graduation and isolated restore',async({page})=>{
  const {field,click}=await setupOwner(page)
  await click('Settings')
@@ -307,6 +284,7 @@ test('phone keeps non-graduating fourth years and promotes only eligible classes
  await click('Review')
  await click('Confirm addition')
  await expect(page.locator('tbody')).toContainText('0005')
+ expect(await page.locator('#find').evaluate(e=>getComputedStyle(e).fontSize)).toBe('16px')
  await click('Semesters')
  await expect(page.locator('nav button.active')).toHaveCount(1)
  expect(await page.locator('nav').evaluate(n=>n.scrollLeft)).toBeGreaterThan(0)

@@ -22,7 +22,7 @@ On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 3. `npm run dev` builds the frontend and starts the local Wrangler server. Open the local URL Wrangler prints, enter your setup secret once, and create the first administrator with an ID number and a password of at least 15 characters.
 4. Sign in with that ID number and password. Keep database backups outside this repository.
 
-To try the sheet without touching real records, open `/demo` on the same origin. It loads a fictional, in-memory sheet that resets on refresh. A new installation starts empty with public sharing disabled.
+A new installation starts empty with public sharing disabled.
 
 ## Deploy to Cloudflare Workers and D1
 
