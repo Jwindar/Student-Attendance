@@ -1,4 +1,4 @@
-import {all,digest,error,first,guard,sql} from '../core/services'
+import {all,digest,error,first,guard,sql,sqlUuid} from '../core/services'
 import {accessGuard,type Actor} from '../accounts/services'
 import {writeGuard} from '../terms/services'
 import type {Day} from '../events/models'
@@ -46,7 +46,6 @@ export async function preview(db:D1Database,actor:Actor,d:Day,key:string,payload
  return result((await read())!)
 }
 
-const uuid="lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-8'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))"
 // No client-provided amounts or large bound arrays. Read and post within
 // the same D1 transaction after checking the preview snapshot.
 export function post(db:D1Database,d:Day,actor:Actor,row:Preview,revision:string){
@@ -59,12 +58,12 @@ export function post(db:D1Database,d:Day,actor:Actor,row:Preview,revision:string
      JOIN obligations o ON o.id=a.obligation_id JOIN terms t ON t.id=o.collection_term_id
      WHERE a.day_id=? AND a.delta<>0 AND t.state<>'open')`,d.id),
    sql(db,`INSERT INTO adjustments(id,obligation_id,amount,revision_id)
-     SELECT ${uuid},obligation_id,delta,? FROM assessment_deltas
+     SELECT ${sqlUuid},obligation_id,delta,? FROM assessment_deltas
      WHERE day_id=? AND obligation_id IS NOT NULL AND delta<>0`,revision,d.id),
    sql(db,`UPDATE obligations SET version=version+1 WHERE day_id=? AND EXISTS
      (SELECT 1 FROM adjustments WHERE obligation_id=obligations.id AND revision_id=?)`,d.id,revision),
    sql(db,`INSERT INTO obligations(id,term_id,day_id,person_id,component,group_id,collection_term_id,amount,revision_id)
-     SELECT ${uuid},?,day_id,person_id,component,group_id,?,amount,? FROM assessment_deltas
+     SELECT ${sqlUuid},?,day_id,person_id,component,group_id,?,amount,? FROM assessment_deltas
      WHERE day_id=? AND obligation_id IS NULL AND amount>0`,d.term_id,d.term_id,revision,d.id)
  ]
 }

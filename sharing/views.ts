@@ -4,11 +4,15 @@ import {all,digest,error,first,guard,record,replay,sql} from '../core/services'
 import {term,writable,writeGuard} from '../terms/services'
 import type {Share} from './models'
 import {projection,publicView} from './services'
+import {submitAppeal} from '../appeals/services'
 
 export async function sharing(req:Request,env:Env,path:string){
  const db=env.DB
- const link=path.match(/^\/s\/([\w-]+)(\/lookup)?$/)
- if(link)return publicView(req,db,link[1],!!link[2])
+ const link=path.match(/^\/s\/([\w-]+)(?:\/(lookup|appeals))?$/)
+ if(link){
+  if(link[2]==='appeals')return submitAppeal(req,db,link[1])
+  return publicView(req,db,link[1],link[2]==='lookup')
+ }
  const actor=await user(req,env)
  admin(actor)
  const target=path.match(/^\/terms\/([\w-]+)\/shares(\/preview)?$/)

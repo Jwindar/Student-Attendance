@@ -130,7 +130,9 @@ export async function roster(req:Request,env:Env,path:string){
        WHERE revision_id=? AND ordinal=0`,termId,target,revision),
      sql(db,'DELETE FROM cells WHERE eligibility_id IN (SELECT id FROM eligibility WHERE term_id=? AND person_id=?)',termId,target),
      sql(db,'DELETE FROM eligibility WHERE term_id=? AND person_id=?',termId,target),
-     sql(db,'DELETE FROM lookup_codes WHERE term_id=? AND person_id=?',termId,target),
+     sql(db,'DELETE FROM appeal_images WHERE appeal_id IN (SELECT id FROM appeals WHERE term_id=? AND person_id=?)',termId,target),
+      sql(db,'DELETE FROM appeals WHERE term_id=? AND person_id=?',termId,target),
+      sql(db,'DELETE FROM lookup_codes WHERE term_id=? AND person_id=?',termId,target),
      sql(db,'DELETE FROM memberships WHERE term_id=? AND person_id=?',termId,target),
      sql(db,'DELETE FROM people WHERE id=? AND NOT EXISTS(SELECT 1 FROM memberships WHERE person_id=?) AND NOT EXISTS(SELECT 1 FROM receipts WHERE person_id=?) AND NOT EXISTS(SELECT 1 FROM obligations WHERE person_id=?)',target,target,target,target)
    ])

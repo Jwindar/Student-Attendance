@@ -50,7 +50,9 @@ export async function terms(req:Request,env:Env,path:string){
      sql(db,'DELETE FROM cells WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
      sql(db,'DELETE FROM billing_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
      sql(db,'DELETE FROM import_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
-     sql(db,'DELETE FROM eligibility_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
+     sql(db,'DELETE FROM appeal_images WHERE appeal_id IN (SELECT id FROM appeals WHERE term_id=?)',id),
+      sql(db,'DELETE FROM appeals WHERE term_id=?',id),
+      sql(db,'DELETE FROM eligibility_previews WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
      sql(db,'DELETE FROM eligibility WHERE term_id=?',id),
      sql(db,'DELETE FROM checkpoints WHERE day_id IN (SELECT id FROM days WHERE term_id=?)',id),
      sql(db,'DELETE FROM days WHERE term_id=?',id),
@@ -121,6 +123,8 @@ export async function terms(req:Request,env:Env,path:string){
  if(before){
    batch.push(guard(db,'(SELECT version FROM terms WHERE id=?)=?',id,before.version),
      sql(db,'UPDATE terms SET active=?,state=?,version=? WHERE id=?',after.active,after.state,version,id))
+   if(action==='archive')
+     batch.push(sql(db,"DELETE FROM appeal_images WHERE appeal_id IN (SELECT id FROM appeals WHERE term_id=? AND status<>'pending')",id))
  }else batch.push(sql(db,'INSERT INTO terms(id,year,semester,active,state,version) VALUES(?,?,?,?,?,?)',
     id,after.year,after.semester,after.active,after.state,version))
  return record(db,{...info,id,version,changes},()=>batch)

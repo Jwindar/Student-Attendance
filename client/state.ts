@@ -5,5 +5,5 @@ export const admin=()=>state.user.role==='admin'
 export const can=(action:string)=>admin()||state.user.permissions.includes(action)
 export const visible=()=>groups.filter(([g])=>admin()||!state.user.groups.length||state.user.groups.includes(g))
 export const pages:Record<string,(v:HTMLElement)=>any>={}
-export const refresh=()=>state.render().catch(warn)
+export const refresh=()=>state.render(true).catch(warn)
 export const saved=async(msg='Saved')=>{modal.close();await refresh();notify(msg)}

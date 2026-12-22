@@ -52,11 +52,16 @@ export function equal(a:string,b:string){
 }
 export async function throttle(req:Request,db:D1Database,login:string){
   const now=Date.now()
-  await sql(db,'DELETE FROM login_attempts WHERE expires<=?',now).run()
-  for(const [source,limit] of [['ip:'+req.headers.get('CF-Connecting-IP'),40],['login:'+login,10]] as const){
-    const row=await first<{attempts:number}>(db,`INSERT INTO login_attempts VALUES (?,1,?)
-      ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,await digest(source),now+600000)
-    if(!row || row.attempts>limit) error(429,'Too many attempts. Retry in ten minutes.')
+  const limits=[['ip:'+req.headers.get('CF-Connecting-IP'),40],['login:'+login,10]] as const
+  const keys=await Promise.all(limits.map(([source])=>digest(source)))
+  const results=await db.batch([
+    sql(db,'DELETE FROM login_attempts WHERE expires<=?',now),
+    ...keys.map(k=>sql(db,`INSERT INTO login_attempts VALUES (?,1,?)
+      ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,k,now+600000))
+  ])
+  for(let i=0;i<limits.length;i++){
+    const row=results[i+1].results[0] as {attempts:number}|undefined
+    if(!row || row.attempts>limits[i][1]) error(429,'Too many attempts. Retry in ten minutes.')
   }
 }
 export function response(actor:Actor|null,token=''){

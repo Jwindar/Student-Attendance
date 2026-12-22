@@ -2,10 +2,11 @@ import {api,actions,btn,el,esc,field,form,modal,money,notify,select,show,stamp,t
 import {admin,state as s,pages,saved} from './state'
 import {tabs} from './roster'
 import {grid} from './sheet'
+import {kindLabel} from './events'
 
 function value(x:any){
  if(!x||typeof x!=='object')return x??'—'
- return x.value??x.name??x.title??x.state??x.groupId??'—'
+ return x.value??x.status??x.name??x.title??x.state??x.groupId??'—'
 }
 let filters:Record<string,string>={}
 let cursors:string[]=[]
@@ -21,7 +22,7 @@ pages.history=async v=>{
  actions.filterLog=async()=>{
  const sheet=await api(base.replace('/history','/sheet'))
  const all=[['','All']]
- form('History filters',select('day','Event',[...all,...sheet.days.map((d:any)=>[d.id,d.date+' · '+d.title])],filters.day)+select('person','Student',[...all,...sheet.rows.map((p:any)=>[p.id,studentLabel(p)])],filters.person)+field('date','Edit date (UTC)',filters.date,'date','')+select('source','Action',[...all,...['manual','import','restore','undo'].map(i=>[i,i])],filters.source)+btn('Clear filters','clearLog'),'Apply',async d=>{
+ form('History filters',select('day','Event',[...all,...sheet.days.map((d:any)=>[d.id,d.date+' · '+d.title])],filters.day)+select('person','Student',[...all,...sheet.rows.map((p:any)=>[p.id,studentLabel(p)])],filters.person)+field('date','Edit date (UTC)',filters.date,'date','')+select('source','Action',[...all,...['manual','import','restore','undo','appeal'].map(i=>[i,i])],filters.source)+btn('Clear filters','clearLog'),'Apply',async d=>{
  cursors=[];filters=Object.fromEntries(Object.entries(d).filter(([,value])=>!!value));selected='';modal.close();await pages.history(v)
  })
  }
@@ -42,10 +43,12 @@ pages.history=async v=>{
   `<details ${r.earlier.some((x:any)=>x.id===current.id)?'open':''}><summary>Earlier saves (${r.earlier.length})</summary>${r.earlier.map(button).join('')}</details>`:'')).join('')
  const canRestore=admin()&&!current.current&&s.term.state==='open'
  const nav=btn('Previous','prev')+btn('Next','next')+btn(allRows?'Changed rows':'All rows','toggleRows')
+ const cellEdits=changes.filter((x:any)=>x.checkpoint)
+ const shownChanges=cellEdits.length?cellEdits:changes
  v.insertAdjacentHTML('beforeend',`<div class="history"><div class="stack" style="align-content:start;min-width:0"><div class="spread"><h3>${esc(stamp(current.time))}</h3>${canRestore?btn('Restore this version','restore:'+current.id,'primary'):''}</div>
  <div class="row">${nav}<small>${data.sheet.rows.length-rows.length} unchanged rows hidden</small></div>
  ${grid({...data.sheet,rows},false,'',changed)}
- <details><summary>${current.earlier?.length?'Latest save edits':'Edits'} (${changes.length})</summary>${table(['Student','Check','Before','After'],changes.map((x:any)=>[x.name||x.person,x.kind||x.checkpoint,value(x.before),value(x.after)].map(esc)))}</details>
+ <details><summary>${current.earlier?.length?'Latest save edits':'Edits'} (${shownChanges.length})</summary>${table(['Student','Check','Before','After'],shownChanges.map((x:any)=>[x.name||x.person,x.checkpoint&&x.kind?kindLabel(x.kind):(x.kind||x.checkpoint),value(x.before),value(x.after)].map(esc)))}</details>
  </div><section class="card stack timeline"><input id="filterHistory" type="search" autocomplete="off" placeholder="Filter by editor or action" aria-label="Filter versions">${cursors.length?btn('Newer versions','newer'):''}${side}${data.next?btn('Older versions','older'):''}</section></div>`)
  const update=()=>pages.history(v)
  actions.newer=()=>{cursors.pop();selected='';return update()}

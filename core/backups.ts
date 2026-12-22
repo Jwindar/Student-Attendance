@@ -12,7 +12,7 @@ const tables=Object.entries({
  terms:'id,year,semester,active,state,version',
  people:'id,number,surname,given,middle,name,version',
  memberships:'term_id,person_id,year,officer,name,version,number,surname,given,middle',
- days:'id,term_id,date,title,groups,sessions,uniform,mode,rates,zone,windows,state,version',
+ days:'id,term_id,date,title,groups,sessions,uniform,mode,rates,zone,windows,state,version,finalized_at',
  checkpoints:'id,day_id,kind',
  eligibility:'id,term_id,day_id,person_id,group_id,officer,active',
  cells:'day_id,eligibility_id,checkpoint_id,value,reason,version,revision_id',

@@ -32,7 +32,7 @@ export function makeSql(pages){
  const statements=['PRAGMA defer_foreign_keys = ON;']
  for(const page of pages){
   if(!page.rows.length)continue
-  if(/^(sqlite_|_cf_|sessions|shares|login_attempts|lookup_codes|chunks|operations|preconditions)/i.test(page.table))throw Error('Invalid backup table')
+  if(/^(sqlite_|_cf_|sessions|shares|login_attempts|lookup_codes|chunks|operations|preconditions|appeals|appeal_images)/i.test(page.table))throw Error('Invalid backup table')
   for(const source of page.rows){
    // Large event deletions store the snapshot before the change, enrollments after.
    const field=page.table==='changes'?(source.before_json?.length>20000?'before_json':'after_json')

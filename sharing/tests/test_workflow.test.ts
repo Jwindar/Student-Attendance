@@ -28,7 +28,7 @@ it('test_public_scope',async()=>{
  expect((await call(lookup.url)).body).toEqual({mode:'lookup',term:result.term})
  const find=(number:string,surname:string)=>call(lookup.url+'/lookup',{number,surname})
  const preview=(await call(path+'/preview?mode=lookup&payments=1')).body
- expect(preview).toEqual({mode:'lookup',term:result.term,headers:[],rows:[{...person,paid:0,due:0}],absences:[]})
+ expect(preview).toEqual({mode:'lookup',term:result.term,headers:[],rows:[{...person,paid:0,due:0}],absences:[],appeals:[]})
  expect((await find('007','Lee')).body).toEqual(preview)
  expect((await find('007',' lee ')).body).toEqual(preview)
  expect((await call('/terms/other/shares/'+sheet.id+'/rotate',{})).status).toBe(404)
@@ -91,7 +91,7 @@ it('hides unreviewed and reopened events from the shared portal until finalized'
  const day='/days/'+dayId
  const empty={name:'Santos, Ana',group:'1',checks:[],fines:0}
  expect((await call(sheet.url)).body).toEqual({term:'2026 · 1',mode:'sheet',headers:[],rows:[empty]})
- expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty],absences:[]})
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty],absences:[],appeals:[]})
  expect((await call(path+'/preview?mode=sheet&payments=0')).body).toEqual({term:'2026 · 1',mode:'sheet',headers:[],rows:[empty]})
  const fin=(await call(day+'/finalize/preview',{})).body
  const confirmed=await call(day+'/finalize/confirm',{token:fin.token})
@@ -103,7 +103,7 @@ it('hides unreviewed and reopened events from the shared portal until finalized'
  expect((await call(day+'/reopen',{version:confirmed.body.version,reason:'Recheck'})).status).toBe(200)
  expect((await call(sheet.url)).body.headers).toEqual([])
  expect((await call(sheet.url)).body.rows).toEqual([empty])
- expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty],absences:[]})
+ expect((await call(lookup.url+'/lookup',{number:'001',surname:'Santos'})).body).toEqual({term:'2026 · 1',mode:'lookup',headers:[],rows:[empty],absences:[],appeals:[]})
 })
 
 it('calculates student, officer, and uniform fines accurately on admin and shared views',async()=>{
@@ -143,7 +143,9 @@ it('calculates student, officer, and uniform fines accurately on admin and share
  expect(shared.absences).toBeUndefined()
  const lim=(await call(lookupShare.url+'/lookup',{number:'201',surname:'Lim'})).body
  expect(lim.rows).toEqual([expectedRows[2]])
- expect(lim.absences).toEqual([{date:'2026-12-21',title:'Uniform Day',missed:['AM_OUT','PM_IN','PM_OUT'],fee:15000}])
+ expect(lim.absences).toEqual([expect.objectContaining({dayId,date:'2026-12-21',title:'Uniform Day',missed:['AM_OUT','PM_IN','PM_OUT'],fee:15000,appealOpen:true,appealPending:false})])
+ expect(lim.appeals).toEqual([])
  const cruz=(await call(lookupShare.url+'/lookup',{number:'101',surname:'Cruz'})).body
- expect(cruz.absences).toEqual([{date:'2026-12-21',title:'Uniform Day',missed:['AM_OUT','PM_IN','PM_OUT','UNIFORM'],fee:17500}])
+ expect(cruz.absences).toEqual([expect.objectContaining({dayId,date:'2026-12-21',title:'Uniform Day',missed:['AM_OUT','PM_IN','PM_OUT','UNIFORM'],fee:17500,appealOpen:true,appealPending:false})])
+ expect(cruz.appeals).toEqual([])
 })

@@ -35,7 +35,7 @@ export function bind(f:HTMLFormElement,cb:(v:Record<string,string>,f:HTMLFormEle
   button.disabled=true
   el('.error',f).textContent=''
   try{await cb(Object.fromEntries(new FormData(f)) as Record<string,string>,f)}
-  catch(err){if(f.isConnected)el('.error',f).textContent=message(err);else warn(err)}
+  catch(err){if(f.isConnected&&(!modal.contains(f)||modal.open))el('.error',f).textContent=message(err);else warn(err)}
   finally{button.disabled=false}
  }
 }

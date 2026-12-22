@@ -1,4 +1,4 @@
-import {all,error,first} from '../core/services'
+import {all,error,first,sql} from '../core/services'
 import {clocks,groups,kinds,type Day,type Input,type Settings,type Windows} from './models'
 
 export function object(v:unknown):Input {
@@ -95,11 +95,13 @@ export function configureDay(input:Input,term_id:string,defaults:Settings,before
  return {...next,maximum:maximum(next)}
 }
 
-type Stored=Omit<Day,'groups'|'sessions'|'uniform'|'rates'|'windows'|'checkpoints'|'maximum'> &
+export type StoredDay=Omit<Day,'groups'|'sessions'|'uniform'|'rates'|'windows'|'checkpoints'|'maximum'> &
  {groups:string,sessions:string,uniform:number,rates:string,windows:string,checks:string}
-async function load(db:D1Database,where:string,value:string):Promise<Day[]>{
- const rows=await all<Stored>(db,`SELECT d.*,(SELECT json_group_array(json_object('id',c.id,'kind',c.kind))
-   FROM checkpoints c WHERE c.day_id=d.id) AS checks FROM days d WHERE ${where} ORDER BY date,title`,value)
+export function daysStatement(db:D1Database,term:string){
+ return sql(db,`SELECT d.*,(SELECT json_group_array(json_object('id',c.id,'kind',c.kind))
+   FROM checkpoints c WHERE c.day_id=d.id) AS checks FROM days d WHERE d.term_id=? ORDER BY date,title`,term)
+}
+export function parseDays(rows:StoredDay[]):Day[]{
  return rows.map(({checks,...row})=>{
    const checkpoints:Day['checkpoints']=JSON.parse(checks)
    checkpoints.sort((a,b)=>kinds.indexOf(a.kind)-kinds.indexOf(b.kind))
@@ -107,6 +109,11 @@ async function load(db:D1Database,where:string,value:string):Promise<Day[]>{
      rates:JSON.parse(row.rates),windows:JSON.parse(row.windows),checkpoints}
    return {...parsed,maximum:maximum(parsed)}
  })
+}
+async function load(db:D1Database,where:string,value:string):Promise<Day[]>{
+ const rows=await all<StoredDay>(db,`SELECT d.*,(SELECT json_group_array(json_object('id',c.id,'kind',c.kind))
+   FROM checkpoints c WHERE c.day_id=d.id) AS checks FROM days d WHERE ${where} ORDER BY date,title`,value)
+ return parseDays(rows)
 }
 export const days=(db:D1Database,term:string)=>load(db,'d.term_id=?',term)
 export async function day(db:D1Database,id:string){

@@ -1,12 +1,11 @@
 import {accessGuard,admin,authorize,user} from '../accounts/services'
 import type {Env} from '../core/models'
-import {digest,error,first,guard,record,replay,sql} from '../core/services'
+import {digest,error,first,guard,record,replay,sql,sqlUuid} from '../core/services'
 import {term,writable,writeGuard} from '../terms/services'
 import {configure,configureDay,day,days,label,object,settings} from './services'
 import type {Day,Input} from './models'
 
 const json=JSON.stringify
-const uuid="lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-8'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))"
 const sameSettings='COALESCE((SELECT version FROM settings WHERE id=1),0)=?'
 function saveDay(db:D1Database,next:Day,before?:Day){
  const {id,term_id,date,title,groups,sessions,uniform,mode,rates,zone,windows,version}=next
@@ -17,7 +16,7 @@ function saveDay(db:D1Database,next:Day,before?:Day){
  if(!before){
    for(const c of next.checkpoints) batch.push(sql(db,'INSERT INTO checkpoints VALUES(?,?,?)',c.id,id,c.kind))
    batch.push(sql(db,`INSERT INTO eligibility(id,term_id,day_id,person_id,group_id,officer)
-     SELECT ${uuid},term_id,?,person_id,group_id,officer FROM memberships
+     SELECT ${sqlUuid},term_id,?,person_id,group_id,officer FROM memberships
      WHERE term_id=? AND group_id IN (SELECT value FROM json_each(?))`,id,term_id,json(groups)))
  }
  return batch
@@ -108,7 +107,9 @@ export async function events(req:Request,env:Env,path:string){
      sql(db,'DELETE FROM cells WHERE day_id=?',before.id),
      sql(db,'DELETE FROM billing_previews WHERE day_id=?',before.id),
      sql(db,'DELETE FROM import_previews WHERE day_id=?',before.id),
-     sql(db,'DELETE FROM eligibility_previews WHERE day_id=?',before.id),
+     sql(db,'DELETE FROM appeal_images WHERE appeal_id IN (SELECT id FROM appeals WHERE day_id=?)',before.id),
+      sql(db,'DELETE FROM appeals WHERE day_id=?',before.id),
+      sql(db,'DELETE FROM eligibility_previews WHERE day_id=?',before.id),
      sql(db,'DELETE FROM eligibility WHERE day_id=?',before.id),
      sql(db,'DELETE FROM checkpoints WHERE day_id=?',before.id),
      sql(db,'DELETE FROM days WHERE id=?',before.id)

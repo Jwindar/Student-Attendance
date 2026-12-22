@@ -1,4 +1,4 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,select,shell,show,submit,title} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,select,shell,show,stamp,submit,title} from './ui'
 import {state as s,groups,pages,refresh,saved} from './state'
 import {grid} from './sheet'
 import {kindLabel} from './events'
@@ -38,14 +38,76 @@ function publicGrid(result:any,group?:string){
  const visibleDays=days.map((d:any)=>({...d,checkpoints:d.checkpoints.filter((c:any)=>used.has(c.id))})).filter((d:any)=>d.checkpoints.length)
  return grid({days:visibleDays,rows},false,'',new Set(),payments,false)
 }
-function absenceSummary(result:any){
+async function compressImage(file:File):Promise<{mime:'image/jpeg',data:string}>{
+ if(!file.type.startsWith('image/')) throw Error('Please choose image files only.')
+ const url=URL.createObjectURL(file)
+ try{
+  const img=await new Promise<HTMLImageElement>((resolve,reject)=>{
+   const elImg=new Image()
+   elImg.onload=()=>resolve(elImg)
+   elImg.onerror=()=>reject(Error('Could not read image file.'))
+   elImg.src=url
+  })
+  const canvas=document.createElement('canvas')
+  const ctx=canvas.getContext('2d')
+  if(!ctx) throw Error('Could not process image in this browser.')
+  const maxBytes=180*1024
+  for(const maxDim of [1280,960,720]){
+   const scale=Math.min(1,maxDim/Math.max(img.naturalWidth||1,img.naturalHeight||1))
+   canvas.width=Math.max(1,Math.round((img.naturalWidth||1)*scale))
+   canvas.height=Math.max(1,Math.round((img.naturalHeight||1)*scale))
+   ctx.fillStyle='#ffffff'
+   ctx.fillRect(0,0,canvas.width,canvas.height)
+   ctx.drawImage(img,0,0,canvas.width,canvas.height)
+   for(const quality of [0.78,0.62,0.48,0.35]){
+    const blob=await new Promise<Blob|null>(res=>canvas.toBlob(res,'image/jpeg',quality))
+    if(blob&&blob.size>0&&blob.size<=maxBytes){
+     const bytes=new Uint8Array(await blob.arrayBuffer())
+     let bin=''
+     for(let i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode(...bytes.subarray(i,i+8192))
+     return {mime:'image/jpeg',data:btoa(bin)}
+    }
+    if(maxDim>720&&quality===0.78&&blob&&blob.size>360*1024) break
+   }
+  }
+  throw Error('Could not compress image under 180 KB. Choose a smaller image.')
+ }finally{
+  URL.revokeObjectURL(url)
+ }
+}
+function appealStatusTag(status:string){
+ if(status==='approved') return '<span class="tag status-approved">Reviewed</span>'
+ if(status==='rejected') return '<span class="tag status-rejected">Rejected</span>'
+ return '<span class="tag status-pending">Not yet reviewed</span>'
+}
+function absenceSummary(result:any,isPreview=false){
  const row=result.rows?.[0]
  if(!row)return ''
  const list:any[]=result.absences||[]
+ const appealList:any[]=result.appeals||[]
  const payments=row.paid!==undefined
  const stats=`<div class="row"><div class="stat"><small>Total fines</small><strong>${money(row.fines)}</strong></div>${payments?`<div class="stat"><small>Paid</small><strong>${money(row.paid)}</strong></div><div class="stat"><small>Balance</small><strong>${money(row.due)}</strong></div>`:''}</div>`
- const items=list.length?`<ul class="absences">${list.map(a=>`<li><div><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small></div><strong class="money">${money(a.fee)}</strong></li>`).join('')}</ul>`:''
- return `<section class="card stack" id="absenceSummary"><div class="spread"><div><h2>Absences</h2><p>${list.length?list.length+(list.length===1?' event with missed checks':' events with missed checks'):'No absences recorded.'}</p></div>${stats}</div>${items}</section>`
+ const items=list.length?`<ul class="absences">${list.map(a=>{
+  let action=''
+  if(!isPreview){
+   if(a.appealOpen){
+    const until=a.appealDeadline?`<small>Appeal open until ${esc(new Date(a.appealDeadline).toLocaleDateString('en-PH',{dateStyle:'medium'}))}</small>`:''
+    action=`<div class="absence-actions">${btn('Upload proof of attendance','uploadProof:'+a.dayId)}${until}</div>`
+   }else if(a.appealPending){
+    action='<div class="absence-actions"><span class="tag status-pending">Appeal pending</span></div>'
+   }else if(a.missed?.length&&a.appealDeadline!=null&&Date.now()>a.appealDeadline){
+    action='<div class="absence-actions"><small>Appeal window closed</small></div>'
+   }
+  }
+  return `<li><div class="grow"><strong>${esc(a.title)}</strong><small>${esc(a.date)}${a.missed?.length?' · Missed: '+esc(a.missed.map(kindLabel).join(', ')):''}</small>${action}</div><strong class="money">${money(a.fee)}</strong></li>`
+ }).join('')}</ul>`:''
+ const appealsBlock=appealList.length?`<div class="appeals-sub stack"><h3>Appeals</h3><ul class="absences">${appealList.map(a=>{
+  const cls=a.status==='approved'?' class="appeal-approved"':a.status==='rejected'?' class="appeal-rejected"':''
+  const marked=a.approvedCheckpoints?.length?`<small>Marked present: ${esc(a.approvedCheckpoints.map(kindLabel).join(', '))}</small>`:''
+  const remarks=a.remarks?`<small>Remarks: ${esc(a.remarks)}</small>`:''
+  return `<li${cls}><div class="grow"><strong>${esc(a.title)}</strong><small>${esc(a.date)} · Submitted ${esc(stamp(a.createdAt))}</small>${marked}${remarks}</div>${appealStatusTag(a.status)}</li>`
+ }).join('')}</ul></div>`:''
+ return `<section class="card stack" id="absenceSummary"><div class="spread"><div><h2>Absences</h2><p>${list.length?list.length+(list.length===1?' event with missed checks':' events with missed checks'):'No absences recorded.'}</p></div>${stats}</div>${items}${appealsBlock}</section>`
 }
 function projection(result:any,group?:string){
  if(result.mode==='sheet'){
@@ -53,7 +115,7 @@ function projection(result:any,group?:string){
   const tabs=`<div class="tabs" data-preview-tabs>${groups.map(([g,name])=>`<button type="button" data-g="${g}" class="${g===active?'active':''}">${esc(name)}</button>`).join('')}</div>`
   return tabs+`<div id="previewGrid">${publicGrid(result,active)}</div>`
  }
- return publicGrid(result)+absenceSummary(result)
+ return publicGrid(result)+absenceSummary(result,true)
 }
 function reveal(value:string,heading:string){
  show(heading,'<div class="stack"><p>Keep this link private. You can copy it again from Sharing.</p><div class="row"><input type="text" readonly id="shared" class="grow" autocomplete="off" aria-label="Share link">'+btn('Copy','copyLink','primary')+'</div></div>')
@@ -113,22 +175,24 @@ pages.public=async()=>{
    try{display(await api(base))}catch{app.innerHTML='<p>This shared sheet is unavailable.</p>'}
   }
  })
- let activeGroup='',searchQuery=''
+ let activeGroup='',searchQuery='',creds:{number:string,surname:string}|null=null,lastResult:any=null
  function display(result:any){
+  lastResult=result
   if(result.mode==='sheet'){
    if(!activeGroup)activeGroup=firstGroup(result.rows)
    app.innerHTML=`<div class="public-shell"><header class="spread">${brand}<span class="tag">View only</span></header><section class="content sheet-page"><div class="page-head"><div class="title-inline"><h1>${esc(result.term)}</h1><small id="pubMeta"></small></div><input id="pubSearch" type="search" autocomplete="off" value="${esc(searchQuery)}" placeholder="Search by name" aria-label="Search roster"></div><div class="tabs" id="pubTabs">${groups.map(([g,name])=>`<button type="button" data-g="${g}" class="${g===activeGroup?'active':''}">${esc(name)}</button>`).join('')}</div><div id="pubMatrix" style="flex:1;min-height:0;display:flex;flex-direction:column"></div></section></div>`
    const pubMatrix=el('#pubMatrix'),pubMeta=el('#pubMeta'),pubSearch=el<HTMLInputElement>('#pubSearch'),pubTabs=el('#pubTabs')
+   let cachedRows:{tr:HTMLTableRowElement,name:string}[]=[],activeTr:HTMLTableRowElement|null=null
    const applyFilter=()=>{
     const q=searchQuery.toLowerCase().trim()
-    pubMatrix.querySelectorAll<HTMLTableRowElement>('tbody tr').forEach(tr=>{
-     tr.hidden=!!q&&!tr.textContent!.toLowerCase().includes(q)
-    })
+    for(const item of cachedRows)item.tr.hidden=!!q&&!item.name.includes(q)
    }
    const drawGroup=()=>{
     const count=result.rows.filter((p:any)=>String(p.group)===activeGroup).length
     pubMeta.textContent=count+(count===1?' student':' students')
     pubMatrix.innerHTML=publicGrid(result,activeGroup)
+    activeTr=null
+    cachedRows=Array.from(pubMatrix.querySelectorAll<HTMLTableRowElement>('tbody tr')).map(tr=>({tr,name:(tr.cells[0]?.textContent||'').toLowerCase()}))
     applyFilter()
    }
    pubTabs.onclick=e=>{
@@ -142,16 +206,42 @@ pages.public=async()=>{
    pubMatrix.onclick=e=>{
     const tr=(e.target as HTMLElement).closest<HTMLTableRowElement>('tbody tr')
     if(!tr)return
-    pubMatrix.querySelectorAll('tr.selected-row').forEach(x=>x.classList.remove('selected-row'))
+    activeTr?.classList.remove('selected-row')
     tr.classList.add('selected-row')
+    activeTr=tr
    }
    drawGroup()
    return
   }
   app.innerHTML='<header class="spread">'+brand+'<span class="tag">View only</span></header><section class="content">'+title(result.term,'Semester attendance and fines',btn('Clear','retry'))+
-  publicGrid(result)+absenceSummary(result)+'</section>'
+  publicGrid(result)+absenceSummary(result,false)+'</section>'
+ }
+ actions.uploadProof=dayId=>{
+  if(!creds||!lastResult) return
+  const absence=(lastResult.absences||[]).find((a:any)=>a.dayId===dayId)
+  if(!absence) return
+  form('Upload proof of attendance',
+   `<p><strong>${esc(absence.title)}</strong> · ${esc(absence.date)}</p>`+
+   (absence.missed?.length?`<small>Missed: ${esc(absence.missed.map(kindLabel).join(', '))}</small>`:'')+
+   `<label>Proof image(s)<input type="file" name="files" accept="image/*" multiple required></label><small>Up to 2 photos. Images are compressed automatically before upload.</small>`+
+   `<label>Note (optional)<textarea name="note" rows="3" maxlength="500" autocomplete="off" placeholder="Optional note explaining your attendance..."></textarea></label>`,
+   'Submit proof',async(d,f)=>{
+    const files=Array.from(el<HTMLInputElement>('[name=files]',f).files||[])
+    if(files.length<1||files.length>2) throw Error('Choose 1 or 2 proof images.')
+    const images=await Promise.all(files.map(compressImage))
+    await api(base+'/appeals',{...creds,dayId,note:(d.note||'').trim(),images})
+    modal.close()
+    notify('Proof submitted for review')
+    try{display(await api(base+'/lookup',creds))}
+    catch{notify('Proof submitted. Reload to see updated status.')}
+   })
  }
  if(data.mode==='sheet')return display(data)
  app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')
- bind(el('form'),async d=>display(await api(base+'/lookup',d)))
+ bind(el('form'),async d=>{
+  const next={number:d.number,surname:d.surname}
+  const result=await api(base+'/lookup',next)
+  creds=next
+  display(result)
+ })
 }

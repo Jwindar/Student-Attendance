@@ -37,7 +37,7 @@ export async function billing(req:Request,env:Env,path:string){
    guard(db,'NOT EXISTS(SELECT 1 FROM billing_previews WHERE actor=? AND request_key=?)',actor.id,info.key),
    guard(db,'EXISTS(SELECT 1 FROM days WHERE id=? AND version=? AND state=?)',id,d.version,d.state),
    ...(row?post(db,d,actor,row,revision):[]),
-   sql(db,'UPDATE days SET state=?,version=? WHERE id=?',state,version,id)
+   sql(db,'UPDATE days SET state=?,version=?,finalized_at=? WHERE id=?',state,version,reopening?null:Date.now(),id)
  ])
  return row?{...summary(row),...result}:result
 }

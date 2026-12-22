@@ -3,29 +3,42 @@ import {state as s,admin,can,pages,refresh,visible,saved} from './state'
 import {tabs} from './roster'
 import {kindLabel} from './events'
 
+export function eventHeaders(days:any[]){
+ const heads:[string,string,string,string]=['','','','']
+ const orderedDays=days.map((d:any)=>{
+  const raw=d.checks||d.checkpoints||[]
+  const time=raw.filter((c:any)=>c.kind!=='UNIFORM')
+  const uniform=raw.filter((c:any)=>c.kind==='UNIFORM')
+  const ordered:any[]=[]
+  if(time.length){
+   heads[0]+=`<th colspan="${time.length}">${esc(d.date)}</th>`
+   heads[1]+=`<th colspan="${time.length}">${esc(d.title)}</th>`
+   for(const part of ['AM','PM']){
+    const list=time.filter((c:any)=>c.kind.startsWith(part))
+    if(list.length)heads[2]+=`<th colspan="${list.length}">${part}</th>`
+    for(const c of list){heads[3]+=`<th>${esc(c.kind.split('_')[1])}</th>`;ordered.push(c)}
+   }
+   for(const c of time)if(!c.kind.startsWith('AM')&&!c.kind.startsWith('PM'))ordered.push(c)
+  }
+  for(const c of uniform){heads[0]+='<th rowspan="4">Uniform</th>';ordered.push(c)}
+  return {...d,checks:ordered}
+ })
+ return {heads,orderedDays}
+}
 export function grid(data:any,edit=false,only='',changed=new Set<string>(),payments=false,showTotal=true){
  const days=data.days.filter((d:any)=>!only||d.id===only).map((d:any)=>({...d,checks:d.checkpoints})).filter((d:any)=>d.checks.length)
- const heads=['<th rowspan="4" class="pin">Student name</th>','','','']
- const head=(_c:any,label:string,span=1)=>`<th rowspan="${span}">${esc(label)}</th>`
- for(const d of days){
- const time=d.checks.filter((c:any)=>c.kind!=='UNIFORM')
- if(time.length){
- heads[0]+=`<th colspan="${time.length}">${esc(d.date)}</th>`
- heads[1]+=`<th colspan="${time.length}">${esc(d.title)}</th>`
- for(const part of ['AM','PM']){
- const list=time.filter((c:any)=>c.kind.startsWith(part))
- if(list.length)heads[2]+=`<th colspan="${list.length}">${part}</th>`
- for(const c of list)heads[3]+=head(c,c.kind.split('_')[1])
- }
- }
- for(const c of d.checks.filter((c:any)=>c.kind==='UNIFORM'))heads[0]+=head(c,'Uniform',4)
- }
- heads[0]+='<th rowspan="4" class="money">Fines</th>'+(payments?'<th rowspan="4" class="money">Paid</th><th rowspan="4" class="money">Balance</th>':'')
+ const {heads:evHeads,orderedDays}=eventHeaders(days)
+ const heads=[
+  '<th rowspan="4" class="pin">Student name</th>'+evHeads[0]+'<th rowspan="4" class="money">Fines</th>'+(payments?'<th rowspan="4" class="money">Paid</th><th rowspan="4" class="money">Balance</th>':''),
+  evHeads[1],
+  evHeads[2],
+  evHeads[3]
+ ]
  let total=0,paidTotal=0,dueTotal=0
  const rows=data.rows.map((p:any,i:number)=>{
  total+=p.fines||0
  if(payments){paidTotal+=p.paid||0;dueTotal+=p.due||0}
- return `<tr data-row="${i}"><td class="pin">${esc(studentLabel(p))}</td>`+days.map((d:any)=>d.checks.map((c:any)=>{
+ return `<tr data-row="${i}"><td class="pin">${esc(studentLabel(p))}</td>`+orderedDays.map((d:any)=>d.checks.map((c:any)=>{
  const cell=p.cells[c.id]
  if(!cell)return '<td>—</td>'
  const editable=edit&&['open','reopened'].includes(d.state)
@@ -33,7 +46,7 @@ export function grid(data:any,edit=false,only='',changed=new Set<string>(),payme
  return `<td data-cell="${esc(c.id)}" tabindex="-1" class="${changed.has(p.id+':'+c.id)?'changed':''}"><input type="checkbox" aria-label="${label}" title="${label}" ${cell.value==='checked'?'checked':''} ${editable?'':'disabled'} ${cell.value==='excused'?'hidden':''}>${cell.value==='excused'?(editable?btn('Excused','excused','plain'):'Excused'):''}</td>`
  }).join('')).join('')+'<td class="money">'+money(p.fines)+'</td>'+(payments?'<td class="money">'+money(p.paid)+'</td><td class="money">'+money(p.due)+'</td>':'')+'</tr>'
  }).join('')
- const span=days.reduce((n:number,d:any)=>n+d.checks.length,1)
+ const span=orderedDays.reduce((n:number,d:any)=>n+d.checks.length,1)
  const foot=showTotal?'<tfoot><tr><td colspan="'+span+'">Group total</td><td class="money">'+money(total)+'</td>'+(payments?'<td class="money">'+money(paidTotal)+'</td><td class="money">'+money(dueTotal)+'</td>':'')+'</tr></tfoot>':''
  return '<div class="sheet"><table class="grid"><thead>'+heads.map(h=>'<tr>'+h+'</tr>').join('')+'</thead><tbody>'+rows+'</tbody>'+foot+'</table></div>'
 }
@@ -64,16 +77,29 @@ pages.sheet=async v=>{
  v.innerHTML=`<div class="page-head"><div class="title-inline"><h1>Attendance</h1><small>${data.rows.length} students · ${data.days.length}${data.days.length===1?' event day':' event days'}</small></div><div class="row">${(admin()?btn('＋ Event','day'):'')+(can('roster')?btn('Manage roster','page:roster'):'')+(can('import')&&open.length?btn('Import CSV','chooseCsv','primary'):'')}</div></div>`+bar+
  '<div class="toolbar"><input class="grow" type="search" id="query" autocomplete="off" placeholder="Search by name or ID" aria-label="Search roster"><select id="focus" aria-label="Event">'+options([['','All events'],...data.days.map((d:any)=>[d.id,d.title+' · '+d.date])])+'</select>'+check('missing','Unchecked only')+(editable?btn('Edit range','range')+btn('Undo last edit','undoLast','','id="undoLast" hidden'):'')+'</div><div id="matrix"></div><small>Fines update after finalization. '+(editable?'Click a cell to select, press Space to check/uncheck. Right-click to excuse.':'Read-only sheet.')+'</small>'
  const matrix=el('#matrix')
+ let rowById=new Map<string,any>(),dayByCheckpoint=new Map<string,any>()
+ let visibleCheckIds:string[]=[],rowEls:HTMLTableRowElement[]=[]
+ let activeTd:HTMLElement|null=null,activeTr:HTMLTableRowElement|null=null
+ function indexData(){
+  rowById=new Map()
+  for(const row of data.rows){row._q=(row.name+' '+row.number).toLowerCase();rowById.set(row.id,row)}
+  dayByCheckpoint=new Map()
+  for(const day of data.days)for(const cp of day.checkpoints)dayByCheckpoint.set(cp.id,day)
+ }
+ indexData()
  let selectedRow:string|undefined,selectedCell:string|undefined
  function selectCell(td:HTMLElement|null,focusTarget=true){
-  matrix.querySelectorAll('td.selected').forEach(x=>x.classList.remove('selected'))
-  matrix.querySelectorAll('tr.selected-row').forEach(x=>x.classList.remove('selected-row'))
+  activeTd?.classList.remove('selected')
+  activeTr?.classList.remove('selected-row')
+  activeTd=null;activeTr=null
   const tr=td?.closest<HTMLTableRowElement>('tbody tr')
   if(!tr||!td){selectedRow=undefined;selectedCell=undefined;return}
   tr.classList.add('selected-row')
+  activeTr=tr
   selectedRow=tr.dataset.row
   if(td.dataset.cell){
    td.classList.add('selected')
+   activeTd=td
    selectedCell=td.dataset.cell
    if(focusTarget){
     const input=td.querySelector<HTMLInputElement>('input[type=checkbox]:not(:disabled):not([hidden])')
@@ -86,35 +112,41 @@ pages.sheet=async v=>{
   }
  }
  function filter(){
- matrix.querySelectorAll('tbody tr').forEach((tr:any,i)=>{
- const p=data.rows[i]
- tr.hidden=!String(p.name+' '+p.number).toLowerCase().includes(query)||missing&&!Array.from(tr.querySelectorAll('[data-cell]')).some((td:any)=>p.cells[td.dataset.cell]?.value==='unchecked')
- })
+  for(let i=0;i<rowEls.length;i++){
+   const p=data.rows[i]
+   rowEls[i].hidden=!p._q.includes(query)||missing&&!visibleCheckIds.some(cid=>p.cells[cid]?.value==='unchecked')
+  }
  }
  function draw(){
- const old=el('.sheet',matrix),active=document.activeElement as HTMLElement|null
- const hadFocus=!!active&&matrix.contains(active)
- const idx=active?.closest('tr')?.dataset.row??selectedRow,c=active?.closest('td')?.dataset.cell??selectedCell
- matrix.innerHTML=grid(data,editable,focus);filter()
- const box=el('.sheet',matrix)
- if(old){box.scrollTop=old.scrollTop;box.scrollLeft=old.scrollLeft}
- if(idx!==undefined){
-  const tr=box.querySelector<HTMLTableRowElement>(`tbody tr[data-row="${CSS.escape(idx)}"]`)
-  if(tr){
-   tr.classList.add('selected-row')
-   if(c){
-    const td=tr.querySelector<HTMLElement>(`td[data-cell="${CSS.escape(c)}"]`)
-    if(td){
-     td.classList.add('selected')
-     if(hadFocus){
-      const input=td.querySelector<HTMLInputElement>('input[type=checkbox]:not(:disabled):not([hidden])')
-      if(input)input.focus({preventScroll:true})
-      else td.focus({preventScroll:true})
+  const old=el('.sheet',matrix),active=document.activeElement as HTMLElement|null
+  const hadFocus=!!active&&matrix.contains(active)
+  const idx=active?.closest('tr')?.dataset.row??selectedRow,c=active?.closest('td')?.dataset.cell??selectedCell
+  visibleCheckIds=data.days.filter((d:any)=>!focus||d.id===focus).flatMap((d:any)=>d.checkpoints.map((cp:any)=>cp.id))
+  matrix.innerHTML=grid(data,editable,focus)
+  activeTd=null;activeTr=null
+  const box=el('.sheet',matrix)
+  rowEls=Array.from(box.querySelectorAll<HTMLTableRowElement>('tbody tr'))
+  filter()
+  if(old){box.scrollTop=old.scrollTop;box.scrollLeft=old.scrollLeft}
+  if(idx!==undefined){
+   const tr=box.querySelector<HTMLTableRowElement>(`tbody tr[data-row="${CSS.escape(idx)}"]`)
+   if(tr){
+    tr.classList.add('selected-row')
+    activeTr=tr
+    if(c){
+     const td=tr.querySelector<HTMLElement>(`td[data-cell="${CSS.escape(c)}"]`)
+     if(td){
+      td.classList.add('selected')
+      activeTd=td
+      if(hadFocus){
+       const input=td.querySelector<HTMLInputElement>('input[type=checkbox]:not(:disabled):not([hidden])')
+       if(input)input.focus({preventScroll:true})
+       else td.focus({preventScroll:true})
+      }
      }
     }
    }
   }
- }
  }
  draw()
  el<HTMLSelectElement>('#focus').onchange=e=>{focus=(e.target as HTMLSelectElement).value;draw()}
@@ -122,7 +154,7 @@ pages.sheet=async v=>{
  el<HTMLInputElement>('[name=missing]').onchange=e=>{missing=(e.target as HTMLInputElement).checked;filter()}
  function locate(target:HTMLElement){
  const td=target.closest('td'),checkpoint=td?.dataset.cell,person=data.rows[Number(td?.closest('tr')?.dataset.row)]
- const day=data.days.find((d:any)=>d.checkpoints.some((c:any)=>c.id===checkpoint))
+ const day=checkpoint?dayByCheckpoint.get(checkpoint):undefined
  if(!day||!checkpoint||!person?.cells[checkpoint])return
  return {day,person,checkpoint,cell:person.cells[checkpoint]}
  }
@@ -134,11 +166,11 @@ pages.sheet=async v=>{
   if(!v.isConnected||updates.revision<data.revision)return
   if(updates.partial){
    for(const patch of updates.rows){
-    const row=data.rows.find((p:any)=>p.id===patch.id)
+    const row=rowById.get(patch.id)
     if(row)Object.assign(row.cells,patch.cells)
    }
    data.revision=updates.revision
-  }else if(!updates.unchanged)Object.assign(data,updates)
+  }else if(!updates.unchanged){Object.assign(data,updates);indexData()}
  }
  function syncConfirmed(){
   for(const row of data.rows)
@@ -181,7 +213,7 @@ pages.sheet=async v=>{
  }
  function enqueue(day:any,items:Omit<Queued,'day'>[],redraw=false){
   for(const item of items){
-   const row=data.rows.find((p:any)=>p.id===item.person)
+   const row=rowById.get(item.person)
    if(row?.cells[item.checkpoint]){
     row.cells[item.checkpoint].value=item.value
     if(item.value==='excused')row.cells[item.checkpoint].reason=item.reason
@@ -221,7 +253,7 @@ pages.sheet=async v=>{
     try{result=await save(day.id,checks)}
     catch(e:any){
      const names=checks.map(c=>{
-      const person=data.rows.find((p:any)=>p.id===c.person)
+      const person=rowById.get(c.person)
       const point=day.checkpoints.find((p:any)=>p.id===c.checkpoint)
       return esc(studentLabel(person)+' · '+kindLabel(point.kind))
      })
@@ -236,7 +268,7 @@ pages.sheet=async v=>{
     for(const {person,checkpoint,version} of result.versions||[]){
      const k=person+':'+checkpoint,item=sent.get(k)
      if(item)confirmed.set(k,{value:item.value,version})
-     const row=data.rows.find((p:any)=>p.id===person)
+     const row=rowById.get(person)
      if(row?.cells[checkpoint])row.cells[checkpoint].version=version
     }
    }
@@ -312,11 +344,25 @@ pages.sheet=async v=>{
   }
   if(!e.key.startsWith('Arrow')||!td)return
   e.preventDefault()
-  const direction=['ArrowUp','ArrowLeft'].includes(e.key)?-1:1
-  const inline=['ArrowLeft','ArrowRight'].includes(e.key)
-  const tr=td.closest('tr')!,col=td.cellIndex
-  const cells=Array.from(matrix.querySelectorAll<HTMLTableCellElement>('tbody tr:not([hidden]) td[data-cell]')).filter(x=>inline?x.closest('tr')===tr:x.cellIndex===col)
-  const next=cells[cells.indexOf(td)+direction]
+  let next:HTMLElement|null=null
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+   let cur:Element|null=e.key==='ArrowLeft'?td.previousElementSibling:td.nextElementSibling
+   while(cur){
+    if(cur instanceof HTMLTableCellElement&&cur.dataset.cell!==undefined){next=cur;break}
+    cur=e.key==='ArrowLeft'?cur.previousElementSibling:cur.nextElementSibling
+   }
+  }else{
+   const col=td.cellIndex
+   const up=e.key==='ArrowUp'
+   let tr:Element|null=up?td.parentElement?.previousElementSibling||null:td.parentElement?.nextElementSibling||null
+   while(tr){
+    if(tr instanceof HTMLTableRowElement&&!tr.hidden){
+     const cell=tr.cells[col]
+     if(cell&&cell.dataset.cell!==undefined){next=cell;break}
+    }
+    tr=up?tr.previousElementSibling:tr.nextElementSibling
+   }
+  }
   if(next)selectCell(next,true)
  }
  actions.undoLast=()=>form('Undo most recent edit','<p>Only checks that have not changed since your edit will be reversed.</p>'+field('reason','Reason'),'Undo',async d=>{

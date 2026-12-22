@@ -20,6 +20,7 @@ export interface Day extends Omit<Settings,'department'> {
  uniform:boolean
  mode:'check'|'flat'
  state:'open'|'reopened'|'finalized'
+ finalized_at?:number|null
  checkpoints:{id:string,kind:string}[]
  maximum:{student:number,officer:number}
 }

@@ -1,4 +1,5 @@
 import {backup} from '../core/backups'
+import {appeals} from '../appeals/views'
 import {sharing} from '../sharing/views'
 import {reports} from '../reports/views'
 import {collections} from '../collections_app/views'
@@ -26,6 +27,7 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/(terms\/[\w-]+\/groups\/[\w-]+\/history(?:\/cell)?|history\/[\w-]+\/(?:undo|restore\/(?:preview|confirm)))$/.test(path)) return history(req,env,path)
   if(/^\/(terms\/[\w-]+\/people\/[\w-]+\/receipts|receipts\/[\w-]+\/reverse)$/.test(path)) return collections(req,env,path)
   if(/^\/terms\/[\w-]+\/(summary|export)$/.test(path)) return reports(req,env,path)
+  if(/^\/(terms\/[\w-]+\/appeals|appeals\/[\w-]+(?:\/review)?)$/.test(path)) return appeals(req,env,path)
   if(/^\/(s\/|shares\/|terms\/[\w-]+\/shares(?:\/|$))/.test(path)) return sharing(req,env,path)
   error(404,'Unknown route')
 }

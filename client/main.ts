@@ -1,15 +1,17 @@
 import './admin'
 import {hasPending,renderPending} from './sheet'
+import './appeals'
 import './finance'
 import './sharing'
 import './imports'
 import './backup'
 import './history'
-import {actions,api,app,bind,brand,btn,check,el,empty,esc,field,form,modal,notify,options,select,shell,submit,table,title,warn} from './ui'
-import {state as s,groups,can,admin,pages,refresh} from './state'
+import {actions,api,app,bind,brand,btn,el,empty,esc,field,modal,notify,options,shell,submit} from './ui'
+import {state as s,can,admin,pages,refresh} from './state'
 
 const nav:Record<string,string[]>={
  sheet:['Attendance','M4 5h16v15H4zM4 10h16M9 10v10M7 3v4m10-4v4'],
+ appeals:['Appeals','M9 12l2 2 4-4M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z'],
  days:['Events','M4 4h16v16H4zM8 9h8M8 14h5'],
  roster:['Roster','M15 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 21v-3a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v3'],
  summary:['Summary','M4 4v16h16M9 15v-4m5 4V5m5 10V9'],
@@ -31,39 +33,77 @@ async function boot(){
  return
  }
  s.user=user
- if(admin())s.department=(await api('/settings')).department
+ const [{terms},settings]=await Promise.all([api('/terms'),admin()?api('/settings'):null])
+ s.terms=terms
+ if(settings)s.department=settings.department
  try{s.collapsed=localStorage.getItem('rollbook.sidebar')==='1'}catch{s.collapsed=false}
  s.render=render
  await render()
 }
-let renderId=0
-async function render(){
+let renderId=0,lastAllowed='',lastTermsKey='',lastTermId='',lastDept='',lastPage=''
+function ensureShell(){
+ let shellEl=app.querySelector<HTMLElement>('.shell')
+ if(shellEl)return shellEl
+ const toggle=`<button type="button" class="plain sidebar-toggle" data-do="toggleSidebar" aria-label="Toggle sidebar" aria-expanded="${!s.collapsed}" title="${s.collapsed?'Expand sidebar':'Minimize sidebar'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>`
+ app.innerHTML=`<div class="shell${s.collapsed?' collapsed':''}"><aside>${brand}<nav></nav><div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside><section style="min-width:0"><header class="spread"><div class="row">${toggle}<strong id="deptName"></strong></div><div class="row"><span id="sync" role="status"></span><select id="semester" aria-label="Semester" hidden></select></div></header><div id="view" class="content"></div></section></div>`
+ lastAllowed='';lastTermsKey='';lastTermId='';lastDept='';lastPage=''
+ shellEl=el('.shell',app)
+ el<HTMLSelectElement>('#semester',shellEl).onchange=e=>{s.term=s.terms.find((t:any)=>t.id===(e.target as HTMLSelectElement).value);refresh()}
+ return shellEl
+}
+async function render(reload=false){
  const id=++renderId
  modal.close()
- const {terms}=await api('/terms')
- if(id!==renderId)return
- s.terms=terms
+ if(reload||!s.terms){
+  const {terms}=await api('/terms')
+  if(id!==renderId)return
+  s.terms=terms
+ }
+ const terms=s.terms
  s.term=terms.find((t:any)=>t.id===s.term?.id)||terms.find((t:any)=>t.active)||terms[0]
- const allowed=Object.keys(nav).filter(k=>admin()||({sheet:can('read'),summary:can('finance'),roster:can('roster')} as any)[k])
+ const allowed=Object.keys(nav).filter(k=>admin()||({sheet:can('read'),appeals:can('check'),summary:can('finance'),roster:can('roster')} as any)[k])
  if(!s.term&&admin()&&!['settings','accounts'].includes(s.page))s.page='terms'
  if(!allowed.includes(s.page))s.page=allowed[0]
- const toggle=`<button type="button" class="plain sidebar-toggle" data-do="toggleSidebar" aria-label="Toggle sidebar" aria-expanded="${!s.collapsed}" title="${s.collapsed?'Expand sidebar':'Minimize sidebar'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>`
- const navScroll=app.querySelector('nav')?.scrollLeft??0
- app.innerHTML=`<div class="shell${s.collapsed?' collapsed':''}"><aside>${brand}<nav>${allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')}</nav>
- <div class="profile"><div><strong>${esc(s.user.name)}</strong><p>${esc(s.user.role)}</p></div>${btn('Sign out','logout','plain')}</div></aside>
- <section style="min-width:0"><header class="spread"><div class="row">${toggle}<strong>${esc(s.department||'Student attendance')}</strong></div><div class="row"><span id="sync" role="status"></span>${s.term?`<select id="semester" aria-label="Semester">${options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)}</select>`:''}</div></header>
- <div id="view" class="content${s.page==='sheet'?' sheet-page':''}"></div></section></div>`
- const navEl=app.querySelector<HTMLElement>('nav')
- if(navEl){
-  navEl.scrollLeft=navScroll
+ const shellEl=ensureShell()
+ shellEl.classList.toggle('collapsed',!!s.collapsed)
+ const dept=s.department||'Student attendance'
+ if(dept!==lastDept){el('#deptName',shellEl).textContent=dept;lastDept=dept}
+ const navEl=el('nav',shellEl)
+ const allowedKey=allowed.join(',')
+ if(allowedKey!==lastAllowed){
+  navEl.innerHTML=allowed.map(k=>`<button data-do="page:${k}" class="${s.page===k?'active':''}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${nav[k][1]}"/></svg>${nav[k][0]}</button>`).join('')
+  lastAllowed=allowedKey
+  lastPage=s.page
   navEl.querySelector('button.active')?.scrollIntoView({inline:'nearest',block:'nearest'})
+ }else{
+  navEl.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.classList.toggle('active',b.dataset.do==='page:'+s.page))
+  if(s.page!==lastPage){
+   lastPage=s.page
+   navEl.querySelector('button.active')?.scrollIntoView({inline:'nearest',block:'nearest'})
+  }
+ }
+ const semEl=el<HTMLSelectElement>('#semester',shellEl)
+ if(!s.term){
+  semEl.hidden=true;lastTermsKey='';lastTermId=''
+ }else{
+  semEl.hidden=false
+  const termsKey=terms.map((t:any)=>t.id+':'+t.year+':'+t.semester+':'+t.state).join('|')
+  if(termsKey!==lastTermsKey){
+   semEl.innerHTML=options(terms.map((t:any)=>[t.id,t.year+' · '+t.semester+(t.state==='open'?'':' · '+t.state)]),s.term.id)
+   lastTermsKey=termsKey;lastTermId=s.term.id
+  }else if(s.term.id!==lastTermId){
+   semEl.value=s.term.id;lastTermId=s.term.id
+  }
  }
  renderPending()
- if(s.term)el<HTMLSelectElement>('#semester').onchange=e=>{s.term=terms.find((t:any)=>t.id===(e.target as HTMLSelectElement).value);refresh()}
- const view=el('#view')
+ const oldView=el('#view',shellEl)
+ const view=document.createElement('div')
+ view.id='view'
+ view.className='content'+(s.page==='sheet'?' sheet-page':'')
+ oldView.replaceWith(view)
  if(!s.term&&!['accounts','settings','terms'].includes(s.page)){view.innerHTML=empty('No semester yet','Ask an administrator to open a semester.');return}
  if(!pages[s.page]){view.innerHTML=empty('No access','Ask an administrator to review your permissions.');return}
- try{await pages[s.page](view)}catch(e){view.innerHTML=empty('Could not load this view',String(e),btn('Retry','refresh'))}
+ try{await pages[s.page](view)}catch(e){if(view.isConnected)view.innerHTML=empty('Could not load this view',String(e),btn('Retry','refresh'))}
 }
 actions.refresh=refresh
 actions.page=id=>{s.page=id;return render()}

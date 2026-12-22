@@ -9,6 +9,7 @@ export function sql(db:D1Database,query:string,...args:unknown[]) {
   const statement=db.prepare(query)
   return args.length ? statement.bind(...args) : statement
 }
+export const sqlUuid="lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-8'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))"
 export function first<T>(db:D1Database,query:string,...args:unknown[]) {
   return sql(db,query,...args).first<T>()
 }
@@ -38,7 +39,7 @@ const auditFields=new Set([
   'id','name','v','version','settings','state','active','status','role','group','year','officer',
   'personId','termId','dayId','checkpointId','groupId','semester','academicYear','studentNumber',
   'date','am','pm','checked','locked','mode','kind','count','amount','amountCents','balance',
-  'component','reference','reason','permission','enabled','revisionId','receiptId','action','value','source'
+  'component','reference','reason','remarks','permission','enabled','revisionId','receiptId','action','value','source'
 ])
 function project(value:unknown):unknown {
   if(Array.isArray(value)) return value.map(project)
