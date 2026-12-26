@@ -56,9 +56,27 @@ document.addEventListener('click',async e=>{
  const [action,id='']=target.dataset.do!.split(':')
  try{await actions[action](id,target)}catch(err){warn(err)}
 })
+export const cache=new Map<string,any>()
+export const clearCache=()=>{cache.clear()}
 export async function api(path:string,data?:unknown,method=data===undefined?'GET':'POST',key=crypto.randomUUID() as string):Promise<any>{
  const response=await fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json','Idempotency-Key':key},body:data===undefined?undefined:JSON.stringify(data),cache:'no-store'})
  const result=await response.json().catch(()=>null)
  if(!response.ok)throw Object.assign(new Error(result?.error?.message||result?.error||result?.message||'Request failed ('+response.status+')'),{status:response.status})
+ if(method!=='GET')clearCache()
  return result
+}
+export async function load(path:string,draw:(data:any)=>void,alive:()=>boolean){
+ if(cache.has(path)){
+  const prev=cache.get(path)
+  const snap=JSON.stringify(prev)
+  draw(prev)
+  api(path).then(fresh=>{
+   cache.set(path,fresh)
+   if(alive()&&!modal.open&&JSON.stringify(fresh)!==snap)draw(fresh)
+  }).catch(()=>{})
+  return
+ }
+ const fresh=await api(path)
+ cache.set(path,fresh)
+ if(alive())draw(fresh)
 }

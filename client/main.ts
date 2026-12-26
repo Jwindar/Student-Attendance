@@ -21,24 +21,42 @@ const nav:Record<string,string[]>={
  accounts:['Accounts','M12 3l8 3v5q0 6-8 10-8-4-8-10V6zM8 11l3 3 5-5'],
  settings:['Settings','M4 7h6m4 0h6M4 17h10m4 0h2M10 5h4v4h-4zM14 15h4v4h-4z']
 }
-async function boot(){
- if(location.pathname==='/lookup'||location.pathname.startsWith('/s/'))return pages.public(app)
- const {setup,user}=await api('/session')
- if(!user){
- app.innerHTML=shell(`<div class="eyebrow">Department workspace</div><h1 style="margin:12px 0">${setup?'Set up Rollbook':'Welcome back'}</h1><p>${setup?'Create the first administrator for this installation.':'Sign in to manage attendance and collections.'}</p>
- <form autocomplete="off">${setup?field('secret','Private setup secret','','password','required autocomplete="new-password"')+field('name','Full name'):''}${field('login','ID number')}${field('password','Password','','password',setup?'required minlength="15" autocomplete="new-password"':'required')}${submit(setup?'Create administrator':'Sign in  →')}</form>
- <p style="margin-top:30px"><small>${setup?'Use the secret configured during installation.':'<a href="/lookup">Individual lookup</a>'}</small></p>`)
- bind(el('form'),async v=>{await api(setup?'/setup':'/sessions',v);location.reload()})
- return
- }
+async function start(user:any,terms?:any[],department?:string){
  s.user=user
- const [{terms},settings]=await Promise.all([api('/terms'),admin()?api('/settings'):null])
- s.terms=terms
- if(settings)s.department=settings.department
+ if(department!==undefined)s.department=department
+ if(terms!==undefined){
+  s.terms=terms
+ }else{
+  const [{terms:t},settings]=await Promise.all([api('/terms'),admin()?api('/settings'):null])
+  s.terms=t
+  if(settings)s.department=settings.department
+ }
  try{s.collapsed=localStorage.getItem('rollbook.sidebar')==='1'}catch{s.collapsed=false}
  s.render=render
  await render()
 }
+async function boot(){
+ if(location.pathname==='/lookup'||location.pathname.startsWith('/s/'))return pages.public(app)
+ const {setup,user,terms,department}=await api('/session?boot=1')
+ if(!user){
+ app.innerHTML=shell(`<div class="eyebrow">Department workspace</div><h1 style="margin:12px 0">${setup?'Set up Rollbook':'Welcome back'}</h1><p>${setup?'Create the first administrator for this installation.':'Sign in to manage attendance and collections.'}</p>
+ <form autocomplete="off">${setup?field('secret','Private setup secret','','password','required autocomplete="new-password"')+field('name','Full name'):''}${field('login','ID number')}${field('password','Password','','password',setup?'required minlength="15" autocomplete="new-password"':'required')}${submit(setup?'Create administrator':'Sign in  →')}</form>
+ <p style="margin-top:30px"><small>${setup?'Use the secret configured during installation.':'<a href="/lookup" data-spa>Individual lookup</a>'}</small></p>`)
+ bind(el('form'),async v=>{
+  const res=await api((setup?'/setup':'/sessions')+'?boot=1',v)
+  await start(res.user,res.terms,res.department)
+ })
+ return
+ }
+ await start(user,terms,department)
+}
+document.addEventListener('click',e=>{
+ const a=(e.target as HTMLElement).closest<HTMLAnchorElement>('a[data-spa]')
+ if(!a||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0)return
+ e.preventDefault()
+ if(a.pathname!==location.pathname){history.pushState(null,'',a.href);void boot()}
+})
+window.addEventListener('popstate',()=>{void boot()})
 let renderId=0,lastAllowed='',lastTermsKey='',lastTermId='',lastDept='',lastPage=''
 function ensureShell(){
  let shellEl=app.querySelector<HTMLElement>('.shell')

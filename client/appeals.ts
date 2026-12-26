@@ -1,11 +1,9 @@
-import {actions,api,btn,el,empty,esc,modal,notify,show,stamp,title} from './ui'
-import {groups,pages,saved,state as s} from './state'
+import {actions,api,btn,el,empty,esc,load,modal,notify,show,stamp,title} from './ui'
+import {groupName,pages,saved,state as s} from './state'
 import {kindLabel} from './events'
 import {eventHeaders} from './sheet'
 
 let tab:'pending'|'reviewed'='pending'
-let cachedTermId='',cachedAppeals:any[]=[]
-const groupName=(g:string)=>groups.find(([k])=>k===g)?.[1]||g
 
 function statusBadge(status:string){
  if(status==='approved') return '<span class="tag status-approved">Approved</span>'
@@ -63,16 +61,16 @@ function renderAppealsList(v:HTMLElement,appeals:any[]){
 }
 
 pages.appeals=async v=>{
- const termId=s.term.id
- const {appeals}=await api('/terms/'+termId+'/appeals')
- if(!v.isConnected) return
- cachedTermId=termId;cachedAppeals=appeals
- renderAppealsList(v,appeals)
+ let current:any[]=[]
  actions.appealTab=next=>{
   tab=next==='reviewed'?'reviewed':'pending'
-  if(v.isConnected&&cachedTermId===s.term?.id) renderAppealsList(v,cachedAppeals)
+  if(v.isConnected) renderAppealsList(v,current)
   else return s.render()
  }
+ await load('/terms/'+s.term.id+'/appeals',data=>{
+  current=data.appeals
+  renderAppealsList(v,current)
+ },()=>v.isConnected)
 }
 
 actions.reviewAppeal=async id=>{

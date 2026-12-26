@@ -1,34 +1,37 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,show,stamp,table,title,studentLabel} from './ui'
-import {state as s,admin,can,pages,saved,visible,groups} from './state'
+import {actions,api,btn,check,el,empty,esc,field,form,load,modal,money,select,show,stamp,table,title,studentLabel} from './ui'
+import {state as s,admin,can,groupName,pages,saved,visible,groups} from './state'
 import {termFields} from './admin'
 import {report} from './download'
 
 const base=()=>'/terms/'+s.term.id
-const groupName=(key:string)=>groups.find(g=>g[0]===key)?.[1]||key
 const columns=['opening','charges','adjustments','paid','transferred','credit','due']
 const amounts=(p:any)=>columns.map(k=>money(p[k]))
 let filter=''
-pages.summary=async v=>{
+pages.summary=v=>{
  const scope=s.user.groups.length&&s.user.groups.length<groups.length?visible():[['','Department'],...groups]
  if(!scope.some((g:string[])=>g[0]===filter))filter=scope[0][0]
  const query=filter?'?group='+filter:''
- const {rows,totals,groups:subtotals}=await api(base()+'/summary'+query)
+ let rows:any[]=[]
  const pay=can('pay')&&s.term.state==='open'
- const groupRows=Array.isArray(subtotals)?subtotals:Object.entries(subtotals||{}).map(([group,data])=>({group,...data as any}))
- v.innerHTML=title('Semester summary','Payments and balances in Philippine pesos',
- can('export')?btn('Export report','report'):'')+
- '<div class="cards">'+[['Current fines',totals.charges+totals.adjustments],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
- '<div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
- '<input id="balanceSearch" type="search" autocomplete="off" aria-label="Search student balances" placeholder="Search student balances">'+
- (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(studentLabel(p)),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
- '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
- el<HTMLInputElement>('#balanceSearch',v).oninput=e=>{
- const query=(e.target as HTMLInputElement).value.trim().toLowerCase()
- if(rows.length)v.querySelectorAll<HTMLTableRowElement>('table:first-of-type tbody tr').forEach(tr=>{
-  if(tr.closest('table')===v.querySelector('table'))tr.hidden=!tr.cells[0].textContent?.toLowerCase().includes(query)
- })
- }
  actions.summaryGroup=g=>{filter=g;return s.render()}
+ const done=load(base()+'/summary'+query,data=>{
+  rows=data.rows
+  const {totals,groups:subtotals}=data
+  const groupRows=Array.isArray(subtotals)?subtotals:Object.entries(subtotals||{}).map(([group,d])=>({group,...d as any}))
+  v.innerHTML=title('Semester summary','Payments and balances in Philippine pesos',
+  can('export')?btn('Export report','report'):'')+
+  '<div class="cards">'+[['Current fines',totals.charges+totals.adjustments],['Collected this term',totals.collected],['Still due',totals.due]].map(([label,val])=>'<div class="card"><p>'+esc(label)+'</p><strong class="big">'+money(val)+'</strong></div>').join('')+'</div>'+
+  '<div class="tabs">'+scope.map(([g,label]:string[])=>btn(label,'summaryGroup:'+g,g===filter?'active':'')).join('')+'</div>'+
+  '<input id="balanceSearch" type="search" autocomplete="off" aria-label="Search student balances" placeholder="Search student balances">'+
+  (rows.length?table(['Student','Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due',''],rows.map((p:any)=>[esc(studentLabel(p)),esc(groupName(p.group))+(p.summaryOnly?' · Summary only':''),...amounts(p),btn('Ledger','ledger:'+p.id)+(pay&&p.due>0?btn('Record','payment:'+p.id,'primary'):'')])):empty('No balances to show','Add students to the roster to start this semester.'))+
+  '<h2>Group totals</h2>'+table(['Group','Opening','Fines','Adjustments','Paid','Transferred','Credit','Due'],[...groupRows.map((p:any)=>[esc(groupName(p.group)),...amounts(p)]),['Total',...amounts(totals)]])
+  el<HTMLInputElement>('#balanceSearch',v).oninput=e=>{
+  const q=(e.target as HTMLInputElement).value.trim().toLowerCase()
+  if(rows.length)v.querySelectorAll<HTMLTableRowElement>('table:first-of-type tbody tr').forEach(tr=>{
+   if(tr.closest('table')===v.querySelector('table'))tr.hidden=!tr.cells[0].textContent?.toLowerCase().includes(q)
+  })
+  }
+ },()=>v.isConnected)
  actions.payment=async id=>{
  const path=base()+'/people/'+id+'/receipts'
  const {version,due,credit}=await api(path)
@@ -69,6 +72,7 @@ pages.summary=async v=>{
  report('Rollbook '+s.term.year+' '+s.term.semester+' '+d.report+(group?' '+groupName(group):''),output,d.format)
  modal.close()
  })
+ return done
 }
 actions.rollover=()=>form('Copy a semester',select('source','Copy from an open semester',s.terms.filter((t:any)=>t.state==='open').map((t:any)=>[t.id,t.year+' · '+t.semester]),s.term.id)+termFields()+check('copy','Copy previous roster',true)+check('promote','Promote years 1–3 and review fourth years')+check('retainOfficers','Retain officers',true)+check('carry','Carry forward unpaid obligations')+check('includeGraduates','Include debts for people outside the new roster'),'Review semester',async d=>{
  if(!d.source)throw Error('Open a source semester before copying.')

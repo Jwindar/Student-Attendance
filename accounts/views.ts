@@ -1,7 +1,8 @@
 import type { Env } from '../core/models'
 import { all,digest,error,first,guard,record,replay,sql } from '../core/services'
-import { actions,defaults,type Actor,type Row } from './models'
-import { accessGuard,admin,current,derive,equal,profile,response,sessionKey,signIn,throttle,user } from './services'
+import type { Term } from '../terms/models'
+import { actions,defaults,type Row } from './models'
+import { accessGuard,admin,bootData,current,derive,equal,profile,response,sessionKey,signIn,throttle,user } from './services'
 
 function loginId(value:unknown){
   if(typeof value!=='string' || !/^[A-Za-z0-9-]{1,64}$/.test(value)) error(422,'Invalid ID number')
@@ -20,7 +21,23 @@ export async function accounts(req:Request,env:Env,path:string) {
   const db=env.DB
   const method=req.method
   const empty=async()=>!await first(db,'SELECT 1 FROM accounts LIMIT 1')
-  if(path==='/session' && method==='GET') return {setup:await empty(),user:await current(req,env)}
+  const boot=new URL(req.url).searchParams.get('boot')==='1'
+  if(path==='/session' && method==='GET') {
+    if(!boot) return {setup:await empty(),user:await current(req,env)}
+    const key=await sessionKey(req)
+    if(!key) return {setup:await empty(),user:null}
+    const [hasAccount,userRes,termsRes,deptRes]=await db.batch([
+      sql(db,'SELECT 1 FROM accounts LIMIT 1'),
+      sql(db,`SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.account
+        WHERE s.digest=? AND s.expires>? AND a.active=1`,key,Date.now()),
+      sql(db,'SELECT * FROM terms ORDER BY active DESC,year DESC,semester DESC'),
+      sql(db,'SELECT department FROM settings WHERE id=1')
+    ])
+    const row=userRes.results[0] as Row|undefined
+    if(!row) return {setup:!hasAccount.results.length,user:null}
+    const actor=profile(row)
+    return {setup:false,user:actor,...bootData(actor,termsRes.results as Term[],deptRes.results[0] as {department:string}|undefined)}
+  }
   if(path==='/sessions' && method==='DELETE'){
     await sql(db,'DELETE FROM sessions WHERE digest=?',await sessionKey(req)).run()
     return response(null)
@@ -37,7 +54,7 @@ export async function accounts(req:Request,env:Env,path:string) {
     const valid=row.hash.startsWith('100000$') ? equal(row.hash,'100000$'+hash)
       : equal(row.hash,hash) || equal(row.hash,await derive(password,row.salt,600000))
     if(!valid) error(401,'Invalid credentials')
-    return signIn(req,db,profile(row))
+    return signIn(req,db,profile(row),boot)
   }
   const setup=path==='/setup' && method==='POST'
   const actor=setup?null:await user(req,env)
@@ -104,5 +121,5 @@ export async function accounts(req:Request,env:Env,path:string) {
       VALUES (?,?,?,?,?,?,?,?,?,?)`,...values)]),
     guard(db,"EXISTS(SELECT 1 FROM accounts WHERE active=1 AND role='admin')")
   ])
-  return setup?signIn(req,db,after):receipt
+  return setup?signIn(req,db,after,boot):receipt
 }

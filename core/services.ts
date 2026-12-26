@@ -32,6 +32,19 @@ export async function digest(value:unknown) {
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json(value)))
   return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
 }
+export async function rateLimit(db:D1Database,table:'login_attempts'|'lookup_limits',
+  buckets:readonly (readonly [unknown,number,number])[],now:number,message:string) {
+  const keys=await Promise.all(buckets.map(([key])=>digest(key)))
+  const results=await db.batch([
+    sql(db,`DELETE FROM ${table} WHERE expires<=?`,now),
+    ...buckets.map(([,,ttl],i)=>sql(db,`INSERT INTO ${table}(bucket,expires,attempts) VALUES (?,?,1)
+      ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,keys[i],now+ttl))
+  ])
+  for(let i=0;i<buckets.length;i++) {
+    const row=results[i+1].results[0] as {attempts:number}|undefined
+    if(!row||row.attempts>buckets[i][1]) error(429,message)
+  }
+}
 // Only domain fields belong in history. Never serialize arbitrary payload keys.
 const auditFields=new Set([
   'department','zone','windows','title','groups','sessions','uniform','rates','student','checkpoints',

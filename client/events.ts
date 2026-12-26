@@ -1,14 +1,14 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,select,table,title,studentLabel} from './ui'
+import {actions,api,btn,check,el,empty,esc,field,form,load,modal,money,select,table,title,studentLabel} from './ui'
 import {groups,state as s,pages,saved} from './state'
 const kinds=['AM_IN','AM_OUT','PM_IN','PM_OUT']
 export const kindLabel=(k:string)=>k==='UNIFORM'?'Uniform':k==='FLAT'?'Once per day':k.replace('_',' ')
 let days:any[]=[]
-pages.days=async v=>{
- days=(await api('/terms/'+s.term.id+'/days')).days
+pages.days=v=>load('/terms/'+s.term.id+'/days',data=>{
+ days=data.days
  const edit=s.term.state==='open'
  v.innerHTML=title('Events','Attendance sessions and fines for each date',edit?btn('＋ Create event','day','primary'):'')+
  (days.length?days.map(d=>`<article class="card stack"><div class="spread"><div><div class="eyebrow">${esc(d.date)}</div><h2>${esc(d.title)}</h2></div><span class="tag">${esc(d.state)}</span></div><div class="spread"><div>${esc(d.sessions.join(' + '))}${d.uniform?' · Uniform':''} · ${d.mode==='flat'?'Once per day':'Per check'}</div><div class="row">${edit?(d.state==='finalized'?btn('Reopen','reopen:'+d.id):btn('Edit','day:'+d.id)+btn('Eligibility','eligible:'+d.id)+btn('Import CSV','csv:'+d.id)+btn('Review fines','finalize:'+d.id,'primary'))+btn('Delete','deleteDay:'+d.id,'danger'):''}</div></div></article>`).join(''):empty('No events yet','Create an event to add its checkboxes to the attendance sheet.'))
-}
+},()=>v.isConnected)
 actions.reopen=id=>form('Reopen attendance','<p>Reopened events stay hidden from fines and sharing until you finalize again.</p>'+field('reason','Reason'),'Reopen',async d=>{
  await api('/days/'+id+'/reopen',{...d,version:days.find(day=>day.id===id).version});await saved()
 })
@@ -61,8 +61,7 @@ actions.day=async id=>{
  const calculate=()=>rates(Object.fromEntries(new FormData(f)) as Record<string,string>)
  f.oninput=calculate;calculate()
 }
-pages.settings=async v=>{
- const settings=await api('/settings')
+pages.settings=v=>load('/settings',settings=>{
  v.innerHTML=title('General settings','Import windows apply to new event dates.')+
  '<article class="card stack"><h2>'+esc(settings.department)+'</h2><p>'+esc(settings.zone)+'</p>'+
  table(['Check','Start · inclusive','End · exclusive'],kinds.map(k=>[kindLabel(k),...(settings.windows?.[k]||['—','—']).map(esc)]))+
@@ -72,7 +71,7 @@ pages.settings=async v=>{
  await api('/settings',{department:d.department,zone:d.zone,version:settings.version,rates:Object.fromEntries(['student','officer'].map(role=>[role,Object.fromEntries([...kinds,'UNIFORM','FLAT'].map(k=>[k,Math.round(100*Number(d[role+k]))]))])),windows:Object.fromEntries(kinds.filter(k=>d[k+'0']||d[k+'1']).map(k=>[k,[d[k+'0'],d[k+'1']]]))},'PUT')
  s.department=d.department;await saved()
  })
-}
+},()=>v.isConnected)
 actions.eligible=async id=>{
  const members=(await api('/terms/'+s.term.id+'/roster')).members
  if(!members.length)throw Error('This semester has no students.')

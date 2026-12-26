@@ -1,12 +1,12 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,select,table,title} from './ui'
+import {actions,api,btn,check,el,empty,esc,field,form,load,modal,select,table,title} from './ui'
 import {state as s,groups,pages,saved} from './state'
 const roles=['admin','officer','treasurer','viewer']
 let accounts:any
-pages.accounts=async v=>{
- accounts=await api('/accounts')
+pages.accounts=v=>load('/accounts',data=>{
+ accounts=data
  v.innerHTML=title('Staff accounts','ID sign-in, roles and roster access',btn('＋ New account','account','primary'))+
  table(['Name','ID number','Role','Access',''],accounts.accounts.map((a:any)=>[esc(a.name),esc(a.login),esc(a.role),a.active?'Active':'Disabled',btn('Edit','account:'+a.id)]))
-}
+},()=>v.isConnected)
 actions.account=id=>{
  const a=accounts.accounts.find((a:any)=>a.id===id)||{role:'officer',active:true,groups:[]}
  form(id?'Edit account':'New account',field('name','Full name',a.name)+field('login','ID number',a.login)+

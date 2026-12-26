@@ -1,5 +1,5 @@
 import {accessGuard,authorize,type Actor} from '../accounts/services'
-import {all,digest,error,first,guard,record,replay,sql,sqlUuid} from '../core/services'
+import {all,error,first,guard,rateLimit,record,replay,sql,sqlUuid} from '../core/services'
 import {kinds} from '../events/models'
 import {clean} from '../rosters/names'
 import type {Share} from '../sharing/models'
@@ -56,21 +56,11 @@ export async function submitAppeal(req:Request,db:D1Database,token?:string){
   error(422,'Upload 1 or 2 proof images')
 
  const now=Date.now(),ip=req.headers.get('CF-Connecting-IP')
- const limits=[
+ await rateLimit(db,'lookup_limits',[
   [[share.id,ip,number],10,60000],
   [[share.id,ip],100,60000],
   [[share.id,ip,'appeal'],10,600000]
- ] as const
- const limitKeys=await Promise.all(limits.map(([key])=>digest(key)))
- const limitRes=await db.batch([
-  sql(db,'DELETE FROM lookup_limits WHERE expires<=?',now),
-  ...limits.map(([, ,ttl],i)=>sql(db,`INSERT INTO lookup_limits VALUES (?,?,1)
-   ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,limitKeys[i],now+ttl))
- ])
- for(let i=0;i<limits.length;i++){
-  const limit=limitRes[i+1].results[0] as {attempts:number}|undefined
-  if(!limit||limit.attempts>limits[i][1]) error(429,'Too many attempts. Retry in a minute.')
- }
+ ],now,'Too many attempts. Retry in a minute.')
  const images=body.images.map(validateImage)
 
  const [matchRes,termRes,dayRes]=await db.batch([

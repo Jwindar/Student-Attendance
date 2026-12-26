@@ -95,3 +95,25 @@ test('expired sessions cannot read accounts or open a semester',async()=>{
  expect((await call('accounts',undefined,cookie)).status).toBe(401)
  expect((await call('terms',{year:'2026',semester:'1'},cookie)).status).toBe(401)
 })
+
+test('boot=1 returns terms and department in one round trip only when signed in',async()=>{
+ const anon=await call('session?boot=1')
+ expect(anon.body).toEqual({setup:true,user:null})
+ expect(anon.body).not.toHaveProperty('terms')
+ expect(anon.body).not.toHaveProperty('department')
+ const setupRes=await call('setup?boot=1',admin)
+ expect(setupRes.status).toBe(200)
+ expect(setupRes.body.terms).toEqual([])
+ expect(setupRes.body.department).toBe('Computer Engineering')
+ expect((await call('session?boot=1',undefined,setupRes.cookie)).body).toMatchObject({
+  setup:false,user:{login:'001'},terms:[],department:'Computer Engineering'
+ })
+ // Existing callers without ?boot=1 keep the original shape
+ expect(Object.keys((await call('session',undefined,setupRes.cookie)).body).sort()).toEqual(['setup','user'])
+ const officer={name:'Officer',login:'0017',role:'officer',groups:['1'],active:true,password}
+ expect((await call('accounts',officer,setupRes.cookie,'POST')).status).toBe(200)
+ const offSignIn=await call('sessions?boot=1',{login:'0017',password})
+ expect(offSignIn.body.terms).toEqual([])
+ expect(offSignIn.body).not.toHaveProperty('department')
+ expect((await call('sessions',{login:'0017',password})).body).not.toHaveProperty('terms')
+})

@@ -1,4 +1,4 @@
-import {actions,api,btn,check,el,empty,esc,field,form,modal,money,notify,options,select,show,title,warn,studentLabel} from './ui'
+import {actions,api,btn,cache,check,el,empty,esc,field,form,modal,money,notify,options,select,show,title,warn,studentLabel} from './ui'
 import {state as s,admin,can,pages,refresh,visible,saved} from './state'
 import {tabs} from './roster'
 import {kindLabel} from './events'
@@ -68,7 +68,9 @@ window.addEventListener('beforeunload',e=>{
 let live=0
 pages.sheet=async v=>{
  const bar=tabs(),path='/terms/'+s.term.id+'/groups/'+s.group+'/sheet'
- const data=await api(path)
+ let fromCache=cache.has(path)
+ const data=fromCache?cache.get(path):await api(path)
+ if(!fromCache)cache.set(path,data)
  if(!v.isConnected)return
  let focus='',query='',missing=false
  const editable=can('check')&&s.term.state==='open'
@@ -171,6 +173,7 @@ pages.sheet=async v=>{
    }
    data.revision=updates.revision
   }else if(!updates.unchanged){Object.assign(data,updates);indexData()}
+  cache.set(path,data)
  }
  function syncConfirmed(){
   for(const row of data.rows)
@@ -400,4 +403,5 @@ pages.sheet=async v=>{
  }
  const interval=setInterval(poll,15000)
  window.onfocus=poll
+ if(fromCache)void poll()
 }

@@ -1,4 +1,4 @@
-import {actions,api,btn,el,empty,esc,field,form,modal,select,table,title} from './ui'
+import {actions,api,btn,el,empty,esc,field,form,load,modal,select,table,title} from './ui'
 import {state as s,admin,visible,groups,pages,saved} from './state'
 export function tabs(){
  if(!visible().some(([g])=>s.group===g))s.group=visible()[0]?.[0]
@@ -7,14 +7,16 @@ export function tabs(){
 actions.group=g=>{s.group=g;return s.render()}
 const path=()=>'/terms/'+s.term.id+'/roster'
 let members:any[]=[]
-pages.roster=async v=>{
+pages.roster=v=>{
  const bar=tabs()
  const editable=s.term.state==='open'
- members=(await api(path()+'?group='+s.group)).members
- v.innerHTML=title('Roster',members.length+' people in this group',editable?btn('Paste list','paste')+btn('＋ Add student','add','primary'):'')+bar+
- (members.length?'<input id="find" type="search" autocomplete="off" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?(admin()?'<div class="row">'+btn('Edit','editMember:'+p.id)+btn('Remove','removeMember:'+p.id,'danger')+'</div>':btn('Reassign','move:'+p.id)):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
- const input=el<HTMLInputElement>('#find')
- if(input)input.oninput=()=>v.querySelectorAll('tbody tr').forEach((row:any)=>row.hidden=!row.textContent.toLowerCase().includes(input.value.toLowerCase()))
+ return load(path()+'?group='+s.group,data=>{
+  members=data.members
+  v.innerHTML=title('Roster',members.length+' people in this group',editable?btn('Paste list','paste')+btn('＋ Add student','add','primary'):'')+bar+
+  (members.length?'<input id="find" type="search" autocomplete="off" placeholder="Search by name or ID" aria-label="Find student">'+table(['Student','ID number','Academic year',''],members.map(p=>[esc(p.name),esc(p.number),esc(p.year),editable?(admin()?'<div class="row">'+btn('Edit','editMember:'+p.id)+btn('Remove','removeMember:'+p.id,'danger')+'</div>':btn('Reassign','move:'+p.id)):''])):empty('Empty roster','Students added to this group will appear on its attendance sheet.'))
+  const input=el<HTMLInputElement>('#find')
+  if(input)input.oninput=()=>v.querySelectorAll('tbody tr').forEach((row:any)=>row.hidden=!row.textContent.toLowerCase().includes(input.value.toLowerCase()))
+ },()=>v.isConnected)
 }
 const year=(y='1')=>select('year','Academic year level',groups.slice(0,4),y)
 actions.move=id=>{

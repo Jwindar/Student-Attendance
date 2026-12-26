@@ -1,4 +1,4 @@
-import {all,digest,error,first,sql} from '../core/services'
+import {all,digest,error,first,rateLimit,sql} from '../core/services'
 import {term} from '../terms/services'
 import {clean} from '../rosters/names'
 import {APPEAL_WINDOW_MS,MAX_APPEALS_PER_EVENT} from '../appeals/services'
@@ -119,17 +119,9 @@ export async function publicView(req:Request,db:D1Database,token:string|undefine
   const surname=typeof data?.surname==='string'?clean(data.surname):''
   if(!number||number.length>128||!surname||surname.length>128)unavailable()
   const now=Date.now(),ip=req.headers.get('CF-Connecting-IP')
-  const limits=[[[share.id,ip,number],10],[[share.id,ip],100]] as const
-  const keys=await Promise.all(limits.map(([key])=>digest(key)))
-  const results=await db.batch([
-   sql(db,'DELETE FROM lookup_limits WHERE expires<=?',now),
-   ...keys.map(k=>sql(db,`INSERT INTO lookup_limits VALUES (?,?,1)
-    ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,k,now+60000))
-  ])
-  for(let i=0;i<limits.length;i++){
-   const limit=results[i+1].results[0] as {attempts:number}|undefined
-   if(!limit||limit.attempts>limits[i][1])error(429,'Too many attempts. Retry in a minute.')
-  }
+  await rateLimit(db,'lookup_limits',
+   [[[share.id,ip,number],10,60000],[[share.id,ip],100,60000]],
+   now,'Too many attempts. Retry in a minute.')
   const match=await first<{person_id:string,surname:string}>(db,`SELECT m.person_id,m.surname FROM memberships m
    WHERE m.term_id=? AND m.number=?`,t,number)
   if(!match||clean(match.surname).toLowerCase()!==surname.toLowerCase())unavailable()

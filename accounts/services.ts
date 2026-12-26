@@ -1,5 +1,6 @@
 import type { Env } from '../core/models'
-import { digest,error,first,guard,sql } from '../core/services'
+import { digest,error,first,guard,rateLimit,sql } from '../core/services'
+import type { Term } from '../terms/models'
 import type { Actor,Row } from './models'
 
 export type { Actor } from './models'
@@ -51,32 +52,35 @@ export function equal(a:string,b:string){
   return diff===0
 }
 export async function throttle(req:Request,db:D1Database,login:string){
-  const now=Date.now()
-  const limits=[['ip:'+req.headers.get('CF-Connecting-IP'),40],['login:'+login,10]] as const
-  const keys=await Promise.all(limits.map(([source])=>digest(source)))
-  const results=await db.batch([
-    sql(db,'DELETE FROM login_attempts WHERE expires<=?',now),
-    ...keys.map(k=>sql(db,`INSERT INTO login_attempts VALUES (?,1,?)
-      ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts`,k,now+600000))
-  ])
-  for(let i=0;i<limits.length;i++){
-    const row=results[i+1].results[0] as {attempts:number}|undefined
-    if(!row || row.attempts>limits[i][1]) error(429,'Too many attempts. Retry in ten minutes.')
+  await rateLimit(db,'login_attempts',
+    [['ip:'+req.headers.get('CF-Connecting-IP'),40,600000],['login:'+login,10,600000]],
+    Date.now(),'Too many attempts. Retry in ten minutes.')
+}
+export function bootData(actor:Actor,termsRows:Term[],deptRow?:{department:string}){
+  return {
+    ...(actor.role==='admin'||actor.permissions.includes('read')?{terms:termsRows.map(r=>({...r,active:!!r.active}))}:{}),
+    ...(actor.role==='admin'?{department:deptRow?.department||'Computer Engineering'}:{})
   }
 }
-export function response(actor:Actor|null,token=''){
-  return Response.json({user:actor},{headers:{
+export function response(actor:Actor|null,token='',extra:Record<string,unknown>={}){
+  return Response.json({user:actor,...extra},{headers:{
     'Set-Cookie':'__Host-session='+token+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+(token?28800:0)
   }})
 }
-export async function signIn(req:Request,db:D1Database,actor:Actor) {
+export async function signIn(req:Request,db:D1Database,actor:Actor,boot=false) {
   const token=crypto.randomUUID()+crypto.randomUUID()
-  await db.batch([
+  const stmts=[
     accessGuard(db,actor),
     sql(db,'DELETE FROM sessions WHERE expires<=?',Date.now()),
     sql(db,'INSERT INTO sessions VALUES (?,?,?)',await digest(token),actor.id,Date.now()+28800000),
     sql(db,'DELETE FROM login_attempts WHERE bucket=?',await digest('login:'+actor.login)),
-    sql(db,'UPDATE login_attempts SET attempts=max(0,attempts-1) WHERE bucket=?',await digest('ip:'+req.headers.get('CF-Connecting-IP')))
-  ])
-  return response(actor,token)
+    sql(db,'UPDATE login_attempts SET attempts=max(0,attempts-1) WHERE bucket=?',await digest('ip:'+req.headers.get('CF-Connecting-IP'))),
+    ...(boot?[
+      sql(db,'SELECT * FROM terms ORDER BY active DESC,year DESC,semester DESC'),
+      sql(db,'SELECT department FROM settings WHERE id=1')
+    ]:[])
+  ]
+  const res=await db.batch(stmts)
+  const extra=boot?bootData(actor,res[5].results as Term[],res[6].results[0] as {department:string}|undefined):{}
+  return response(actor,token,extra)
 }

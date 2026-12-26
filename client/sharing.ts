@@ -1,4 +1,4 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,shell,show,stamp,submit,title} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,load,modal,money,notify,shell,show,stamp,submit,title} from './ui'
 import {state as s,groups,pages,refresh,saved} from './state'
 import {grid} from './sheet'
 import {kindLabel} from './events'
@@ -149,8 +149,7 @@ async function publish(data:any,suffix=''){
  reveal(new URL(result.url,location.origin).href,'New semester link')
 }
 let activeShares:any[]=[]
-pages.shares=async v=>{
- const {shares}=await api(path())
+pages.shares=v=>load(path(),({shares})=>{
  activeShares=shares
  const open=s.term.state==='open'
  const lookupRow=shares.find((x:any)=>x.mode==='lookup'&&x.active)
@@ -158,7 +157,7 @@ pages.shares=async v=>{
  const lookupCard=`<section class="card stack"><h2>${label('lookup')}</h2><p>${lookupRow?'Active · '+(lookupRow.payments?'Payments visible':'Payments hidden'):'Inactive'}</p><p>Students access this from the main sign-in page using their ID number and surname.</p><div class="row">${lookupRow?btn('Deactivate','deactivateLookup:'+lookupRow.id,'danger'):(open?btn('Activate','activateLookup','primary'):'')}</div></section>`
  const sheetCard=`<section class="card stack"><h2>${label('sheet')}</h2><p>${sheetRow?'Sharing enabled · '+(sheetRow.payments?'Payments visible':'Payments hidden'):'Sharing disabled'}</p><p>Anyone with the link can view the entire semester.</p><div class="row">${sheetRow?btn('Copy link','copyShare:'+sheetRow.id)+btn('Unshare','unshare:'+sheetRow.id,'danger')+(open?btn('Replace link','rotate:'+sheetRow.id):''):(open?btn('＋ Create link','newShare','primary'):'')}</div></section>`
  v.innerHTML=title('Sharing','Read-only access for '+s.term.year+' · '+s.term.semester)+'<div class="cards">'+lookupCard+sheetCard+'</div>'
-}
+},()=>v.isConnected)
 actions.copyShare=async(id,button)=>{
  const row=activeShares.find((x:any)=>x.id===id)
  if(!row?.url)return notify('Select Replace link once to enable copying this link.')
@@ -196,6 +195,7 @@ actions.rotate=id=>form('Replace link','<p>The current link will stop working im
 actions.unshare=id=>form('Disable sharing','<p>All visitors using this link will lose access.</p>','Unshare',async()=>{
  await api(path()+'/'+id+'/revoke',{});await saved('Link disabled')
 })
+let publicBound=false
 pages.public=async()=>{
  const isLookupRoute=location.pathname==='/lookup'
  const base=isLookupRoute?'/lookup':location.pathname
@@ -205,14 +205,17 @@ pages.public=async()=>{
  try{data=await api(base)}
  catch(err){
   if(isLookupRoute){
-   app.innerHTML=shell('<h1>Individual lookup</h1><p>Individual lookup is not currently active.</p><p style="margin-top:20px"><a href="/">← Back to sign in</a></p>')
+   app.innerHTML=shell('<h1>Individual lookup</h1><p>Individual lookup is not currently active.</p><p style="margin-top:20px"><a href="/" data-spa>← Back to sign in</a></p>')
    return
   }
   throw err
  }
- window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ if(!publicBound){
+  publicBound=true
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ }
  if(data.mode==='sheet')document.addEventListener('visibilitychange',async()=>{
-  if(!document.hidden){
+  if(!document.hidden&&location.pathname===base){
    try{display(await api(base))}catch{app.innerHTML='<p>This shared sheet is unavailable.</p>'}
   }
  })
@@ -278,7 +281,7 @@ pages.public=async()=>{
    })
  }
  if(data.mode==='sheet')return display(data)
- app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>'+(isLookupRoute?'<p style="margin-top:20px"><small><a href="/">← Staff sign in</a></small></p>':''))
+ app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>'+(isLookupRoute?'<p style="margin-top:20px"><small><a href="/" data-spa>← Staff sign in</a></small></p>':''))
  bind(el('form'),async d=>{
   const next={number:d.number,surname:d.surname}
   const result=await api(lookupPath,next)
