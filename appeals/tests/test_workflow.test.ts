@@ -275,7 +275,9 @@ it('cascades deletes cleanly and excludes appeals from backups',async()=>{
  // Delete semester cascades appeals & images too
  const d2=(await call('/terms/'+term+'/days',{title:'Second',date:'2026-12-23',sessions:['AM']})).body.id
  await finalize(d2)
- await call(share.url+'/appeals',{number:'001',surname:'Santos',dayId:d2,images:[pngImg()]})
+ expect((await call('/lookup/appeals',{number:'001',surname:'Santos',dayId:d2,images:[pngImg()]})).status).toBe(200)
+ expect((await call('/terms/'+term+'/shares/'+share.id+'/revoke',{})).status).toBe(200)
+ expect((await call('/lookup/appeals',{number:'002',surname:'Reyes',dayId:d2,images:[pngImg()]})).status).toBe(404)
  const termVer=(await db.prepare('SELECT version FROM terms WHERE id=?').bind(term).first<number>('version'))!
  expect((await call('/terms/'+term,{version:termVer,reason:'Cleanup'},'DELETE')).status).toBe(200)
  expect(await db.prepare('SELECT count(*) n FROM appeals').first('n')).toBe(0)

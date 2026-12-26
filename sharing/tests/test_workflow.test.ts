@@ -149,3 +149,28 @@ it('calculates student, officer, and uniform fines accurately on admin and share
  expect(cruz.absences).toEqual([expect.objectContaining({dayId,date:'2026-12-21',title:'Uniform Day',missed:['AM_OUT','PM_IN','PM_OUT','UNIFORM'],fee:17500,appealOpen:true,appealPending:false})])
  expect(cruz.appeals).toEqual([])
 })
+
+it('serves short /lookup route for the active semester only and stops when deactivated',async()=>{
+ const {db,call}=await fixture()
+ await db.batch([
+  db.prepare("INSERT INTO terms VALUES ('old','2026','First',0,'open',1),('cur','2026','Second',1,'open',1)"),
+  db.prepare("INSERT INTO people VALUES ('p1','001','Santos','Ana','','Santos, Ana',1),('p2','002','Reyes','Ben','','Reyes, Ben',1)"),
+  db.prepare("INSERT INTO memberships(term_id,person_id,year,officer,name) VALUES ('old','p1',1,0,'Santos, Ana'),('cur','p2',2,0,'Reyes, Ben')")
+ ])
+ // Active lookup on an inactive semester does not leak through /lookup when an active term exists
+ await call('/terms/old/shares',{mode:'lookup',payments:false})
+ expect((await call('/lookup')).status).toBe(404)
+ expect((await call('/lookup',{number:'001',surname:'Santos'})).status).toBe(404)
+ // Activating lookup on the active semester enables GET and POST /lookup
+ const cur=(await call('/terms/cur/shares',{mode:'lookup',payments:true})).body
+ expect((await call('/lookup')).body).toEqual({mode:'lookup',term:'2026 · Second'})
+ expect((await call('/lookup',{number:'002',surname:'Wrong'})).status).toBe(404)
+ expect((await call('/lookup',{number:'001',surname:'Santos'})).status).toBe(404)
+ expect((await call('/lookup',{number:'002',surname:'reyes'})).body.rows).toEqual([
+  {name:'Reyes, Ben',group:'2',checks:[],fines:0,paid:0,due:0}
+ ])
+ // Revoking stops /lookup immediately without falling back to the inactive term
+ expect((await call('/terms/cur/shares/'+cur.id+'/revoke',{})).status).toBe(200)
+ expect((await call('/lookup')).status).toBe(404)
+ expect((await call('/lookup',{number:'002',surname:'Reyes'})).status).toBe(404)
+})

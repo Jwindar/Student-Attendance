@@ -28,6 +28,6 @@ export async function route(req:Request,env:Env,path:string):Promise<unknown> {
   if(/^\/(terms\/[\w-]+\/people\/[\w-]+\/receipts|receipts\/[\w-]+\/reverse)$/.test(path)) return collections(req,env,path)
   if(/^\/terms\/[\w-]+\/(summary|export)$/.test(path)) return reports(req,env,path)
   if(/^\/(terms\/[\w-]+\/appeals|appeals\/[\w-]+(?:\/review)?)$/.test(path)) return appeals(req,env,path)
-  if(/^\/(s\/|shares\/|terms\/[\w-]+\/shares(?:\/|$))/.test(path)) return sharing(req,env,path)
+  if(/^\/(lookup(?:\/appeals)?$|s\/|shares\/|terms\/[\w-]+\/shares(?:\/|$))/.test(path)) return sharing(req,env,path)
   error(404,'Unknown route')
 }

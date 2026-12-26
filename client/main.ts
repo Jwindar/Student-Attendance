@@ -22,12 +22,12 @@ const nav:Record<string,string[]>={
  settings:['Settings','M4 7h6m4 0h6M4 17h10m4 0h2M10 5h4v4h-4zM14 15h4v4h-4z']
 }
 async function boot(){
- if(location.pathname.startsWith('/s/'))return pages.public(app)
+ if(location.pathname==='/lookup'||location.pathname.startsWith('/s/'))return pages.public(app)
  const {setup,user}=await api('/session')
  if(!user){
  app.innerHTML=shell(`<div class="eyebrow">Department workspace</div><h1 style="margin:12px 0">${setup?'Set up Rollbook':'Welcome back'}</h1><p>${setup?'Create the first administrator for this installation.':'Sign in to manage attendance and collections.'}</p>
  <form autocomplete="off">${setup?field('secret','Private setup secret','','password','required autocomplete="new-password"')+field('name','Full name'):''}${field('login','ID number')}${field('password','Password','','password',setup?'required minlength="15" autocomplete="new-password"':'required')}${submit(setup?'Create administrator':'Sign in  →')}</form>
- <p style="margin-top:30px"><small>${setup?'Use the secret configured during installation.':'Checking your fines? Open the semester link shared by your department.'}</small></p>`)
+ <p style="margin-top:30px"><small>${setup?'Use the secret configured during installation.':'<a href="/lookup">Individual lookup</a>'}</small></p>`)
  bind(el('form'),async v=>{await api(setup?'/setup':'/sessions',v);location.reload()})
  return
  }

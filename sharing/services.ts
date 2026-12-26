@@ -90,11 +90,27 @@ export async function projection(db:D1Database,t:string,mode:Share['mode'],payme
   }),...(absences!==undefined?{absences,appeals}:{})}
 }
 
-export async function publicView(req:Request,db:D1Database,token:string,lookup:boolean){
+export async function resolveLookupShare(db:D1Database,token?:string){
+ if(token!==undefined){
+  const share=await first<Share>(db,'SELECT * FROM shares WHERE digest=? AND active=1',await digest(token))
+  return share&&share.mode==='lookup'?share:null
+ }
+ return first<Share>(db,`SELECT s.* FROM shares s JOIN terms t ON t.id=s.term_id
+  WHERE s.mode='lookup' AND s.active=1
+   AND (t.active=1 OR NOT EXISTS(SELECT 1 FROM terms WHERE active=1))
+  ORDER BY t.year DESC,t.semester DESC LIMIT 1`)
+}
+
+export async function publicView(req:Request,db:D1Database,token:string|undefined,lookup:boolean){
  if(new URL(req.url).search||req.method!==(lookup?'POST':'GET'))unavailable()
- const hash=await digest(token)
- const share=await first<Share>(db,'SELECT * FROM shares WHERE digest=? AND active=1',hash)
- if(!share||lookup&&share.mode!=='lookup')unavailable()
+ let share:Share|null
+ if(token!==undefined){
+  share=await first<Share>(db,'SELECT * FROM shares WHERE digest=? AND active=1',await digest(token))
+  if(!share||lookup&&share.mode!=='lookup')unavailable()
+ }else{
+  share=await resolveLookupShare(db)
+  if(!share)unavailable()
+ }
  const {term_id:t,mode,payments}=share
  let person:string|undefined
  if(lookup){

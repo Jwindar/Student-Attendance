@@ -8,6 +8,8 @@ import {submitAppeal} from '../appeals/services'
 
 export async function sharing(req:Request,env:Env,path:string){
  const db=env.DB
+ if(path==='/lookup')return publicView(req,db,undefined,req.method==='POST')
+ if(path==='/lookup/appeals')return submitAppeal(req,db)
  const link=path.match(/^\/s\/([\w-]+)(?:\/(lookup|appeals))?$/)
  if(link){
   if(link[2]==='appeals')return submitAppeal(req,db,link[1])

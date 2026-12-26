@@ -3,6 +3,7 @@ import {all,digest,error,first,guard,record,replay,sql,sqlUuid} from '../core/se
 import {kinds} from '../events/models'
 import {clean} from '../rosters/names'
 import type {Share} from '../sharing/models'
+import {resolveLookupShare} from '../sharing/services'
 import {writable,writeGuard} from '../terms/services'
 
 export const APPEAL_WINDOW_MS=7*24*60*60*1000
@@ -36,10 +37,10 @@ function validateImage(raw:unknown):ValidImage{
  return {mime:mime as ValidImage['mime'],data:cleaned,size}
 }
 
-export async function submitAppeal(req:Request,db:D1Database,token:string){
+export async function submitAppeal(req:Request,db:D1Database,token?:string){
  if(new URL(req.url).search||req.method!=='POST') error(404,'Shared result unavailable')
- const share=await first<Share>(db,'SELECT * FROM shares WHERE digest=? AND active=1',await digest(token))
- if(!share||share.mode!=='lookup') error(404,'Shared result unavailable')
+ const share=await resolveLookupShare(db,token)
+ if(!share) error(404,'Shared result unavailable')
  const len=Number(req.headers.get('Content-Length')||0)
  if(len>700_000) error(422,'Each image must be 200 KB or smaller')
  const body=await req.json<Record<string,unknown>>().catch(()=>error(422,'Invalid request body'))

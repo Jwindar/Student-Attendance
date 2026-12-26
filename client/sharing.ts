@@ -1,4 +1,4 @@
-import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,select,shell,show,stamp,submit,title} from './ui'
+import {actions,api,app,bind,brand,btn,check,el,esc,field,form,modal,money,notify,shell,show,stamp,submit,title} from './ui'
 import {state as s,groups,pages,refresh,saved} from './state'
 import {grid} from './sheet'
 import {kindLabel} from './events'
@@ -153,11 +153,11 @@ pages.shares=async v=>{
  const {shares}=await api(path())
  activeShares=shares
  const open=s.term.state==='open'
- v.innerHTML=title('Sharing','Read-only links for '+s.term.year+' · '+s.term.semester,open?btn('＋ Create link','newShare','primary'):'')+
- '<div class="cards">'+['lookup','sheet'].map(mode=>{
- const row=shares.find((x:any)=>x.mode===mode&&x.active)
- return '<section class="card stack"><h2>'+label(mode)+'</h2><p>'+(row?'Sharing enabled · '+(row.payments?'Payments visible':'Payments hidden'):'Sharing disabled')+'</p><p>'+(mode==='sheet'?'Anyone with the link can view the entire semester.':'Each student enters their ID number and surname to view their own attendance and fines.')+'</p><div class="row">'+(row?btn('Copy link','copyShare:'+row.id)+btn('Unshare','unshare:'+row.id,'danger')+(open?btn('Replace link','rotate:'+row.id):''):'')+'</div></section>'
- }).join('')+'</div>'
+ const lookupRow=shares.find((x:any)=>x.mode==='lookup'&&x.active)
+ const sheetRow=shares.find((x:any)=>x.mode==='sheet'&&x.active)
+ const lookupCard=`<section class="card stack"><h2>${label('lookup')}</h2><p>${lookupRow?'Active · '+(lookupRow.payments?'Payments visible':'Payments hidden'):'Inactive'}</p><p>Students access this from the main sign-in page using their ID number and surname.</p><div class="row">${lookupRow?btn('Deactivate','deactivateLookup:'+lookupRow.id,'danger'):(open?btn('Activate','activateLookup','primary'):'')}</div></section>`
+ const sheetCard=`<section class="card stack"><h2>${label('sheet')}</h2><p>${sheetRow?'Sharing enabled · '+(sheetRow.payments?'Payments visible':'Payments hidden'):'Sharing disabled'}</p><p>Anyone with the link can view the entire semester.</p><div class="row">${sheetRow?btn('Copy link','copyShare:'+sheetRow.id)+btn('Unshare','unshare:'+sheetRow.id,'danger')+(open?btn('Replace link','rotate:'+sheetRow.id):''):(open?btn('＋ Create link','newShare','primary'):'')}</div></section>`
+ v.innerHTML=title('Sharing','Read-only access for '+s.term.year+' · '+s.term.semester)+'<div class="cards">'+lookupCard+sheetCard+'</div>'
 }
 actions.copyShare=async(id,button)=>{
  const row=activeShares.find((x:any)=>x.id===id)
@@ -165,11 +165,24 @@ actions.copyShare=async(id,button)=>{
  await navigator.clipboard.writeText(new URL(row.url,location.origin).href)
  button.textContent='Copied'
 }
-actions.newShare=()=>form('Create a semester link',select('mode','Who can see attendance?', [['lookup','Individual lookup'],['sheet','Anyone with the link · whole sheet']])+check('payments','Show payments and remaining balance'),'Preview fields',async d=>{
- const body={mode:d.mode,payments:!!d.payments}
- const preview=await api(path()+'/preview?mode='+body.mode+'&payments='+(body.payments?'1':'0'))
+actions.activateLookup=()=>form('Activate individual lookup',check('payments','Show payments and remaining balance'),'Preview fields',async d=>{
+ const body={mode:'lookup',payments:!!d.payments}
+ const preview=await api(path()+'/preview?mode=lookup&payments='+(body.payments?'1':'0'))
+ form('Confirm activation','<p>Individual lookup · '+esc(s.term.year)+' · '+esc(s.term.semester)+'</p>'+
+ '<p>Example of an individual result</p>'+projection(preview)+
+ '<p>Private IDs, history and staff accounts stay hidden.</p>','Activate',async()=>{
+  await api(path(),body)
+  await saved('Individual lookup activated')
+ },true)
+})
+actions.deactivateLookup=id=>form('Deactivate individual lookup','<p>Students will no longer be able to view attendance or submit appeals from the main site.</p>','Deactivate',async()=>{
+ await api(path()+'/'+id+'/revoke',{});await saved('Individual lookup deactivated')
+})
+actions.newShare=()=>form('Create a whole sheet link',check('payments','Show payments and remaining balance'),'Preview fields',async d=>{
+ const body={mode:'sheet',payments:!!d.payments}
+ const preview=await api(path()+'/preview?mode=sheet&payments='+(body.payments?'1':'0'))
  form('Confirm sharing','<p>'+label(body.mode)+' · '+esc(s.term.year)+' · '+esc(s.term.semester)+'</p>'+
- '<p>'+(body.mode==='lookup'?'Example of an individual result':'Everyone with this link can view the following rows')+'</p>'+projection(preview)+
+ '<p>Everyone with this link can view the following rows</p>'+projection(preview)+
  '<p>Private IDs, history and staff accounts stay hidden.</p>','Enable link',()=>publish(body),true)
  const tabBar=modal.querySelector<HTMLElement>('[data-preview-tabs]')
  if(tabBar)tabBar.onclick=e=>{
@@ -184,9 +197,19 @@ actions.unshare=id=>form('Disable sharing','<p>All visitors using this link will
  await api(path()+'/'+id+'/revoke',{});await saved('Link disabled')
 })
 pages.public=async()=>{
- const base=location.pathname
- if(!/^\/s\/[A-Za-z0-9_-]+$/.test(base))throw Error('Invalid link')
- const data=await api(base)
+ const isLookupRoute=location.pathname==='/lookup'
+ const base=isLookupRoute?'/lookup':location.pathname
+ const lookupPath=isLookupRoute?'/lookup':base+'/lookup'
+ if(!isLookupRoute&&!/^\/s\/[A-Za-z0-9_-]+$/.test(base))throw Error('Invalid link')
+ let data:any
+ try{data=await api(base)}
+ catch(err){
+  if(isLookupRoute){
+   app.innerHTML=shell('<h1>Individual lookup</h1><p>Individual lookup is not currently active.</p><p style="margin-top:20px"><a href="/">← Back to sign in</a></p>')
+   return
+  }
+  throw err
+ }
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  if(data.mode==='sheet')document.addEventListener('visibilitychange',async()=>{
   if(!document.hidden){
@@ -250,15 +273,15 @@ pages.public=async()=>{
     await api(base+'/appeals',{...creds,dayId,note:(d.note||'').trim(),images})
     modal.close()
     notify('Proof submitted for review')
-    try{display(await api(base+'/lookup',creds))}
+    try{display(await api(lookupPath,creds))}
     catch{notify('Proof submitted. Reload to see updated status.')}
    })
  }
  if(data.mode==='sheet')return display(data)
- app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>')
+ app.innerHTML=shell('<h1>Check your fines</h1><p>'+esc(data.term)+'</p><form autocomplete="off">'+field('number','Student ID number')+field('surname','Surname')+submit('View my attendance')+'</form>'+(isLookupRoute?'<p style="margin-top:20px"><small><a href="/">← Staff sign in</a></small></p>':''))
  bind(el('form'),async d=>{
   const next={number:d.number,surname:d.surname}
-  const result=await api(base+'/lookup',next)
+  const result=await api(lookupPath,next)
   creds=next
   display(result)
  })
